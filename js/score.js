@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import * as gis from './gis.js';
 import { CATEGORIES } from './landuse.js';
+import { POPULATION } from './population.js';
 
 const clamp = (n) => Math.round(Math.max(0, Math.min(100, n)));
 const linear = (v, [lo, hi]) => clamp((100 * (v - lo)) / (hi - lo));
@@ -13,17 +14,15 @@ export const FACTORS = {
   flood: { label: 'Flood zone', group: 'Local' },
   price: { label: 'Price against nearby land sales', group: 'Local' },
   localGrowth: { label: 'New homes within 3 miles', group: 'Local' },
-  regionalGrowth: { label: 'New homes within 10 miles', group: 'Regional' },
-  activity: { label: 'Similar development nearby', group: 'Regional' },
+  activity: { label: 'Similar development within 3 miles', group: 'Local' },
+  countyGrowth: { label: 'County growth since 2020', group: 'Regional' },
+  countyOutlook: { label: 'County growth forecast to 2035', group: 'Regional' },
 };
 
 // Each factor returns { score, text } or { score: null, text: why }.
 const none = (text) => ({ score: null, text });
-const growth = async (p, mi) => {
-  const g = await gis.homeGrowth(p, mi);
-  if (g.all < 20) return none(`Only ${g.all} homes in this area, too few to measure`);
-  return { score: linear(g.recent / g.all, CONFIG.scale.growthShare), text: `${pct(g.recent / g.all)} of ${int(g.all)} homes built since ${g.since}` };
-};
+const change = (n) => `${n < 0 ? 'down' : 'up'} ${Math.abs(100 * n).toFixed(1)}%`;
+const STATE = Object.values(POPULATION).reduce((t, c) => t.map((v, i) => v + c[i]), [0, 0, 0]);
 
 const RUN = {
   async road(d, p) {
@@ -40,25 +39,39 @@ const RUN = {
     const acres = d.acres || p.acres;
     if (!d.price || !acres) return none('Needs an asking price');
     const s = await gis.landSales(p, acres);
-    if (!s) return none('Fewer than 3 comparable land sales nearby');
+    if (!s) return none('Fewer than 3 comparable land sales within 3 miles');
     const per = d.price / acres;
-    return { score: log(per / s.median, CONFIG.scale.priceRatio), text: `$${int(per)} an acre against a median of $${int(s.median)} (${s.count} sales within ${s.miles} miles since ${s.since})` };
+    return { score: log(per / s.median, CONFIG.scale.priceRatio), text: `$${int(per)} an acre against a median of $${int(s.median)} (${s.count} vacant land sales within 3 miles since ${s.since}${s.alike ? '' : ', of widely different sizes'})` };
   },
-  localGrowth: (d, p) => growth(p, 3),
-  regionalGrowth: (d, p) => growth(p, 10),
+  async localGrowth(d, p) {
+    const g = await gis.newHomes(p, 3);
+    return { score: g.count ? log(g.count, CONFIG.scale.newHomes) : 0, text: `${int(g.count)} homes built since ${g.since}` };
+  },
+  async countyGrowth(d, p) {
+    const c = POPULATION[p.county];
+    return c ? { score: linear(c[1] / c[0] - 1, CONFIG.scale.countyGrowth), text: `${p.county} County: ${change(c[1] / c[0] - 1)} from 2020 to 2025, to ${int(c[1])} people. Florida: ${change(STATE[1] / STATE[0] - 1)}` } : none('County not known');
+  },
+  async countyOutlook(d, p) {
+    const c = POPULATION[p.county];
+    return c ? { score: linear(c[2] / c[1] - 1, CONFIG.scale.countyOutlook), text: `State forecast: ${change(c[2] / c[1] - 1)} from 2025 to 2035. Florida: ${change(STATE[2] / STATE[1] - 1)}` } : none('County not known');
+  },
   async activity(d, p, cat) {
     if (!cat) return none('Pick a land use on the Nearby tab');
-    const r = await gis.similarNearby(p, CATEGORIES[cat], 5);
-    return { score: linear(r.places.length, CONFIG.scale.activityCount), text: `${int(r.places.length)}${r.truncated ? ' or more' : ''} within 5 miles: ${CATEGORIES[cat].label.toLowerCase()}` };
+    const r = await gis.similarNearby(p, CATEGORIES[cat], 3);
+    return { score: linear(r.places.length, CONFIG.scale.activityCount), text: `${int(r.places.length)}${r.truncated ? ' or more' : ''} found: ${CATEGORIES[cat].label.toLowerCase()}` };
   },
 };
 
-export async function runFactors(deal, parcel, category) {
-  const entries = await Promise.all(Object.keys(FACTORS).map(async (k) => {
-    try { return [k, await RUN[k](deal, parcel, category)]; }
-    catch { return [k, { ...none('The data service did not answer. Try again later.'), failed: true }]; }
+// Quick factors show up while the slower area searches are still running.
+export async function runFactors(deal, parcel, category, onUpdate) {
+  const results = Object.fromEntries(Object.keys(FACTORS).map((k) => [k, { ...none('Checking'), pending: true }]));
+  onUpdate(results);
+  await Promise.all(Object.keys(FACTORS).map(async (k) => {
+    try { results[k] = await RUN[k](deal, parcel, category); }
+    catch { results[k] = { ...none('The data service did not answer. Try again later.'), failed: true }; }
+    onUpdate(results);
   }));
-  return Object.fromEntries(entries);
+  return results;
 }
 
 export function total(results, weights) {

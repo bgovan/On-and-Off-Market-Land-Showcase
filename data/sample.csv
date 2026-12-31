@@ -1,3 +1,6 @@
-Property Name,Status,County,City,Latitude,Longitude,Asking Price,Future Land Use,Zoning,Description
-Sample A,On Market,Polk,Bartow,27.8964,-81.8431,4500000,Low Density Residential,PUD,Sample row
-Sample B,Off Market,Orange,Orlando,28.5384,-81.3789,2100000,Commercial,C-2,Sample row
+Property Name,Status,County,City,Parcel ID,Address,Latitude,Longitude,Asking Price,Future Land Use,Zoning,Description
+Sample 1: Bartow civic block,On Market,Polk,Bartow,253006393000000172,,,,1450000,Low Density Residential,Sample,Found by parcel ID. Public land with a made-up price.
+Sample 2: Viera stadium land,On Market,Brevard,Viera,,,28.2560,-80.7390,3900000,,Sample,Found by coordinates. With no FLU column value it uses the tax roll land use. Public land with a made-up price.
+Sample 3: Gainesville park,On Market,Alachua,Gainesville,16004-000-000,,,,2750000,Mixed Use,Sample,Found by parcel ID. Public land with a made-up price.
+Sample 4: Orlando lakefront,Off Market,Orange,Orlando,252229000000082,,,,9800000,High Density Residential,Sample,Found by parcel ID. Public land with a made-up price.
+Sample 5: Bartow safety site,Off Market,Polk,Bartow,,"450 N Broadway Ave",,,1100000,Commercial,Sample,Found by street address. Public land with a made-up price.

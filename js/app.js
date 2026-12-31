@@ -54,12 +54,12 @@ function drawMap() {
 
 function fitAll() {
   const pts = visible().map((d) => (d.parcel ? [d.parcel.lat, d.parcel.lng] : d.lat !== undefined ? [d.lat, d.lng] : null)).filter(Boolean);
-  if (pts.length) map.fitBounds(pts, { padding: [50, 50], maxZoom: 13 });
+  if (pts.length) map.fitBounds(pts, { padding: [50, 50], maxZoom: 13, animate: false });
 }
 
 /* ---------- list ---------- */
 const current = () => state.deals.find((d) => d.id === state.selected);
-const scoreOf = (d) => total(d.factors, state.weights).score;
+const scoreOf = (d) => (d.scoring ? null : total(d.factors, state.weights).score);
 const acresOf = (d) => d.acres || d.parcel?.acres || null;
 
 function visible() {
@@ -131,11 +131,10 @@ const categoryOf = (d) => d.category ?? categoryFromText(d.flu) ?? categoryFromT
 async function ensureScore(d) {
   if (!d.parcel || d.scoring) return;
   const cat = categoryOf(d);
-  if (d.factors && d.scoredFor === cat && !Object.values(d.factors).some((f) => f.failed && !d.scoreShown)) return;
-  d.scoring = true;
-  if (d === current()) renderDetail();
-  d.factors = await runFactors(d, d.parcel, cat);
-  d.scoredFor = cat; d.scoreShown = true; d.scoring = false;
+  if (d.factors && d.scoredFor === cat) return;
+  d.scoring = true; d.scoredFor = cat;
+  await runFactors(d, d.parcel, cat, (r) => { d.factors = r; if (d === current() && state.tab === 'score') renderDetail(); });
+  d.scoring = false;
   renderList();
   if (d === current()) renderDetail();
 }
@@ -169,8 +168,8 @@ function select(id) {
 }
 function focusSelected() {
   const d = current();
-  if (d?.parcel) map.fitBounds(L.polygon(latlngs(d.parcel.rings)).getBounds(), { padding: [60, 60], maxZoom: 18 });
-  else if (d?.lat !== undefined) map.setView([d.lat, d.lng], 15);
+  if (d?.parcel) map.fitBounds(L.polygon(latlngs(d.parcel.rings)).getBounds(), { padding: [60, 60], maxZoom: 18, animate: false });
+  else if (d?.lat !== undefined) map.setView([d.lat, d.lng], 15, { animate: false });
 }
 function openTab() {
   const d = current();
@@ -210,17 +209,18 @@ function detailsTab(d) {
     ['Mapped size', acresText(p.acres)], ['Just value', p.justValue && `$${int(p.justValue)}`], ['Land value', p.landValue && `$${int(p.landValue)}`],
     ['Building area', p.buildingArea && `${int(p.buildingArea)} sq ft`], ['Year built', p.yearBuilt && String(p.yearBuilt)],
     ['Last sale', p.salePrice > 100 && `$${int(p.salePrice)}${p.saleYear ? ` in ${p.saleYear}` : ''}`], ['Legal', p.legal],
-  ]), el('p', { className: 'note' }, `Matched by ${p.match.toLowerCase()}. ${p.rollYear ? `${p.rollYear} tax roll. ` : ''}Outlines are for reference and are not a survey.`));
+  ]), el('p', { className: 'note' }, `Matched by ${p.match.toLowerCase().replace("id", "ID")}. ${p.rollYear ? `${p.rollYear} tax roll. ` : ''}Outlines are for reference and are not a survey.`));
   else if (!d.parcelError) out.push(el('p', { className: 'note' }, 'Looking up the parcel.'));
   return out;
 }
 
 function scoreTab(d) {
   if (!d.parcel) return [el('p', { className: 'note' }, 'The score needs a matched parcel.')];
-  if (d.scoring || !d.factors) return [el('p', { role: 'status' }, 'Checking roads, flood zones, land sales and new construction. This can take up to a minute.')];
+  if (!d.factors) return [el('p', { role: 'status' }, 'Checking roads, flood zones, sales and growth.')];
   const t = total(d.factors, state.weights);
   const heading = el('div', { className: 'total' });
   const fill = () => {
+    if (d.scoring) return heading.replaceChildren(el('span', { role: 'status' }, 'Working out the score. Searching nearby sales and construction can take a minute or two.'));
     const now = total(d.factors, state.weights);
     heading.replaceChildren(el('b', {}, now.score === null ? 'No score' : String(now.score)), el('span', {}, now.score === null ? 'Too little data' : `out of 100. ${grade(now.score)}, from ${now.used} of ${Object.keys(FACTORS).length} factors.`));
   };
@@ -228,7 +228,7 @@ function scoreTab(d) {
   const block = (group) => [el('h3', {}, `${group} factors`), ...Object.entries(FACTORS).filter(([, f]) => f.group === group).map(([k, f]) => {
     const r = d.factors[k], w = el('span', {}, String(state.weights[k]));
     return el('div', { className: 'factor' },
-      el('div', { className: 'top' }, el('span', {}, f.label), el('b', {}, r.score === null ? 'No data' : String(r.score))),
+      el('div', { className: 'top' }, el('span', {}, f.label), el('b', {}, r.pending ? '' : r.score === null ? 'No data' : String(r.score))),
       r.score !== null && el('div', { className: 'bar' }, el('i', { style: `width:${r.score}%` })),
       el('p', {}, r.text),
       el('label', {}, 'Weight', el('input', { type: 'range', min: 0, max: 10, value: state.weights[k], oninput: (e) => { state.weights[k] = Number(e.target.value); w.textContent = e.target.value; save(WEIGHTS, state.weights); fill(); renderList(); } }), w));
@@ -236,7 +236,7 @@ function scoreTab(d) {
   return [heading, ...block('Local'), ...block('Regional'),
     el('button', { onclick: () => { state.weights = { ...CONFIG.weights }; save(WEIGHTS, state.weights); renderList(); renderDetail(); } }, 'Reset weights'), ' ',
     Object.values(d.factors).some((f) => f.failed) && el('button', { onclick: () => { d.factors = null; ensureScore(d); } }, 'Try missing data again'),
-    el('p', { className: 'note' }, `A screening score from public data, not an appraisal. ${t.used < 6 ? 'Factors without data are left out, not counted as zero.' : ''}`)];
+    el('p', { className: 'note' }, `A screening score from public data, not an appraisal. ${t.used < Object.keys(FACTORS).length ? 'Factors without data are left out, not counted as zero.' : ''}`)];
 }
 
 function nearbyTab(d) {
@@ -249,7 +249,7 @@ function nearbyTab(d) {
   if (cat && why) out.push(el('p', { className: 'note' }, `Based on ${why}.`));
   if (!cat) return out;
   if (d.nearbyError) return [...out, el('div', { className: 'alert' }, d.nearbyError), el('button', { onclick: () => ensureNearby(d) }, 'Try again')];
-  if (!d.nearby) return [...out, el('p', { role: 'status' }, 'Searching nearby parcels.')];
+  if (!d.nearby) return [...out, el('p', { role: 'status' }, 'Searching nearby parcels. This can take a minute or two.')];
   const n = d.nearby, what = CATEGORIES[cat].label.toLowerCase();
   out.push(el('h3', {}, n.found ? `${int(n.found)}${n.truncated ? ' or more' : ''} within ${mi} mile${mi > 1 ? 's' : ''}` : `No ${what} found within ${mi} mile${mi > 1 ? 's' : ''}`));
   if (n.since) out.push(el('p', { className: 'note' }, CATEGORIES[cat].cluster ? `Groups of five or more homes built since ${n.since}. Groups are drawn from the tax roll, so one may span more than one subdivision.` : `Built since ${n.since}.`));
@@ -271,7 +271,7 @@ function drawNearby() {
     const box = el('div', {}, el('strong', {}, x.name), el('br'), describe(x));
     L.circleMarker([x.lat, x.lng], { radius: Math.min(16, 5 + Math.sqrt(x.count - 1)), color: '#fff', weight: 1.5, fillColor: '#2459a6', fillOpacity: 0.9 }).bindPopup(box).addTo(nearbyLayer);
   }
-  map.fitBounds(ring.getBounds());
+  map.fitBounds(ring.getBounds(), { animate: false });
 }
 
 /* ---------- loading a list ---------- */

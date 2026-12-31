@@ -16,28 +16,25 @@ export const CONFIG = {
     geocoder: 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates',
   },
 
-  // Future land use is published county by county; there is no confirmed live statewide
-  // service. A FLU column in the spreadsheet always wins. Add county services here.
-  fluServices: [
-    {
-      county: 'Brevard',
-      url: 'https://services.arcgis.com/04HiymDgLlsbhaV4/ArcGIS/rest/services/SCTPO_Needs_Charette_Layers/FeatureServer/10',
-      field: 'FLU_L2_DESC',
-      source: 'UF GeoPlan generalized future land use, 2020',
-    },
-  ],
+  // Future land use maps are published county by county, and no open statewide service
+  // was found. A FLU column in the spreadsheet always wins. To add a county, list it here
+  // and add its host to connect-src in index.html:
+  // { county: 'Polk', url: 'https://.../MapServer/0', field: 'FLU', source: 'Polk County' }
+  fluServices: [],
 
   // Search distance for similar developments, in miles.
   radii: [1, 3, 5],
   defaultRadius: 3,
 
   // Starting weights (0-10). The sliders on the Score tab override these per browser.
-  weights: { road: 6, flood: 8, price: 7, localGrowth: 7, regionalGrowth: 5, activity: 5 },
+  weights: { road: 6, flood: 8, price: 7, localGrowth: 6, activity: 5, countyGrowth: 4, countyOutlook: 4 },
 
   // What earns 0 and what earns 100 for each factor.
   scale: {
     roadAadt: [500, 40000],       // vehicles a day, log scale
-    growthShare: [0, 0.15],       // share of homes built in the last 5 years
+    newHomes: [25, 2500],         // homes built within 3 miles in the last 5 years, log scale
+    countyGrowth: [0, 0.2],       // population change, 2020 to 2025
+    countyOutlook: [0, 0.25],     // population change, 2025 to 2035
     activityCount: [0, 25],       // similar places built in the last 10 years
     priceRatio: [2, 0.5],         // asking $/acre divided by nearby median, log scale
   },

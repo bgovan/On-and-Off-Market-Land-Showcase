@@ -29,7 +29,7 @@ Names are matched loosely, so "Asking Price" and "List Price" both work.
 
 ## Score
 
-Six factors from 0 to 100, averaged by the weights on the sliders. A factor without data is left out. Starting weights and the 0 and 100 points are in `js/config.js`.
+Seven factors from 0 to 100, averaged by the weights on the sliders. A factor without data is left out. Starting weights and the 0 and 100 points are in `js/config.js`.
 
 ## Where the data comes from
 
@@ -37,13 +37,16 @@ Six factors from 0 to 100, averaged by the weights on the sliders. A factor with
 | --- | --- |
 | Outlines, land use, values, sales, year built | Florida Department of Revenue statewide parcels |
 | Traffic counts | Florida Department of Transportation |
+| County population and forecast | Florida Office of Economic and Demographic Research, 2025 |
 | Flood zones | FEMA National Flood Hazard Layer |
 | Address lookup | Esri World Geocoder |
 | Map and aerial | OpenStreetMap, Esri |
 
 Looking up a property sends its parcel ID, address or location, and a rough size range, to these services. Prices, notes and other columns are never sent.
 
-Future land use comes from your spreadsheet. If it is missing, the site uses a county map when one is listed in `js/config.js`, then the tax roll land use.
+Future land use comes from your spreadsheet. If it is missing, the site falls back to the tax roll land use. You can also list county future land use maps in `js/config.js`.
+
+The state parcel service is slow over wide areas. A 3 mile search takes about 30 to 90 seconds the first time and is then remembered until the page is refreshed. A client file keeps the outlines and any scores you opened before saving it.
 
 ## Develop
 
