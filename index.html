@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'self' https://services.arcgis.com https://services1.arcgis.com https://services9.arcgis.com https://hazards.fema.gov https://geocode.arcgis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Florida Land Showcase</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 4l7-2 5 4-2 8-8-1z' fill='%23ffd84d' stroke='%2314312b' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div class="toggle" role="group" aria-label="Which properties to show">
+    <button id="btn-on" data-status="on" aria-pressed="true">On Market <span></span></button>
+    <button id="btn-off" data-status="off" aria-pressed="false">Off Market <span></span></button>
+  </div>
+  <div class="tools" id="tools">
+    <button id="load">Load spreadsheet</button>
+    <button id="publish">Create client file</button>
+    <button id="clear" hidden>Remove my list</button>
+    <input type="file" id="file" accept=".xlsx,.csv,.tsv" hidden>
+  </div>
+</header>
+<div id="banner" class="banner" hidden></div>
+<main>
+  <section id="listing" aria-label="Properties">
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search name, city, county, land use" aria-label="Search properties">
+      <select id="sort" aria-label="Sort by">
+        <option value="">Spreadsheet order</option>
+        <option value="price">Price, low to high</option>
+        <option value="acres">Acres, high to low</option>
+        <option value="score">Score, high to low</option>
+      </select>
+    </div>
+    <p id="progress" role="status"></p>
+    <ul id="list"></ul>
+  </section>
+  <div id="map" aria-label="Map"></div>
+  <aside id="detail" aria-label="Property" hidden></aside>
+</main>
+<div id="drop" hidden><p>Drop your spreadsheet to load it</p></div>
+<dialog id="dialog"></dialog>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/papaparse.min.js"></script>
+<script src="vendor/read-excel-file.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

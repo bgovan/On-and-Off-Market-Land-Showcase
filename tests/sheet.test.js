@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { toTables, toDeals, parseStatus, parseNumber, splitParcelIds, guessMapping, forClient } from '../js/sheet.js';
+import { categoryFromText, categoryFromCode } from '../js/landuse.js';
+import { communities, countyNumber, countyName, ringsAcres, insideRings } from '../js/gis.js';
+import { total } from '../js/score.js';
+import { encrypt, decrypt, makePassword } from '../js/crypto.js';
+
+test('status words', () => {
+  for (const s of ['On Market', 'on-market', 'Active', 'Listed', 'For Sale']) assert.equal(parseStatus(s), 'on', s);
+  for (const s of ['Off Market', 'OFF', 'off-market', 'Unlisted', 'Not listed']) assert.equal(parseStatus(s), 'off', s);
+  assert.equal(parseStatus('Under review'), null);
+});
+test('numbers', () => {
+  assert.equal(parseNumber('$1,250,000'), 1250000);
+  assert.equal(parseNumber('$1.2M'), 1200000);
+  assert.equal(parseNumber('12.5 acres'), 12.5);
+  assert.equal(parseNumber('Call for price'), null);
+});
+test('title rows, tabs as status, unknown status stays off market', () => {
+  const deals = toDeals(toTables([
+    { sheet: 'On Market', data: [['Client list'], [], ['Site Name', 'Parcel #', 'County', 'Asking Price', 'Acreage'], ['A', '12-34', 'Polk County', '$1M', 10]] },
+    { sheet: 'Pipeline', data: [['Name', 'Latitude', 'Longitude'], ['B', 28.1, 82.2]] },
+  ]));
+  assert.deepEqual(deals.map((d) => [d.name, d.status, d.statusUnknown]), [['A', 'on', false], ['B', 'off', true]]);
+  assert.equal(deals[0].county, 'Polk'); assert.equal(deals[0].price, 1e6); assert.deepEqual(deals[0].parcelIds, ['12-34']);
+  assert.equal(deals[1].lng, -82.2);
+});
+test('land use columns do not collide', () => {
+  const m = guessMapping(['Future Land Use', 'Land Use', 'Listing Status', 'Size (AC)']);
+  assert.deepEqual([m.flu, m.use, m.status, m.acres], [0, 1, 2, 3]);
+});
+test('several parcels in one cell', () => assert.deepEqual(splitParcelIds('01-22; 03-44, 05 & 06'), ['01-22', '03-44', '05', '06']));
+test('categories', () => {
+  assert.equal(categoryFromText('Low Density Residential'), 'residential');
+  assert.equal(categoryFromText('Medium Density Residential'), 'multifamily');
+  assert.equal(categoryFromText('Mixed Use'), 'retail');
+  assert.equal(categoryFromText('Light Industrial'), 'industrial');
+  assert.equal(categoryFromText('Agricultural/Rural'), 'agriculture');
+  assert.equal(categoryFromCode('099'), 'residential'); assert.equal(categoryFromCode('048'), 'industrial'); assert.equal(categoryFromCode(''), null);
+});
+test('counties', () => {
+  assert.equal(countyNumber('Saint Johns'), 65); assert.equal(countyNumber('St. Lucie'), 66); assert.equal(countyNumber('Dade'), 23);
+  assert.equal(countyNumber('Washington'), 77); assert.equal(countyName(63), 'Polk'); assert.equal(countyNumber(''), null);
+});
+test('geometry', () => {
+  const sq = [[-82, 28], [-82, 28.01], [-81.99, 28.01], [-81.99, 28], [-82, 28]];
+  assert.ok(Math.abs(ringsAcres([sq]) - 269) < 3);
+  assert.ok(insideRings([sq], -81.995, 28.005)); assert.ok(!insideRings([sq], -82.1, 28.005));
+});
+test('homes group into communities, strays do not', () => {
+  const h = (i, lng) => ({ name: `${i} OAK ST`, city: 'X', lat: 28, lng: lng + i * 1e-4, miles: 1, year: 2022, area: 2000, acres: 0.2, value: 3e5, count: 1 });
+  const out = communities([...Array(12).keys()].map((i) => h(i, -82)).concat([h(1, -81.9)]));
+  assert.equal(out.length, 1); assert.equal(out[0].count, 12); assert.equal(out[0].name, 'Homes around OAK ST');
+});
+test('score skips missing factors and needs two', () => {
+  assert.deepEqual(total({ road: { score: 80 }, flood: { score: 40 }, price: { score: null } }, { road: 1, flood: 3, price: 9 }), { score: 50, used: 2 });
+  assert.equal(total({ road: { score: 80 } }, { road: 5 }).score, null);
+});
+test('hidden columns never reach the client file', () => {
+  const [d] = toDeals(toTables([{ sheet: 'S', data: [['Name', 'Status', 'Price', 'Notes', 'Owner', 'Parcel ID'], ['Secret Ranch', 'off', 7654321, 'motivated', 'Jane Roe', '99-1']] }]));
+  d.factors = { price: { score: 50, text: '$7654321' } };
+  const s = JSON.stringify(forClient(d, new Set(['Status', 'Parcel ID'])));
+  for (const x of ['Secret', '7654321', 'motivated', 'Jane']) assert.ok(!s.includes(x), x);
+  assert.ok(s.includes('99-1'));
+});
+test('password file round trip', async () => {
+  const pw = makePassword(), f = await encrypt([{ a: 'Off market' }], pw);
+  assert.ok(!JSON.stringify(f).includes('market'));
+  assert.deepEqual(await decrypt(f, pw), [{ a: 'Off market' }]);
+  await assert.rejects(decrypt(f, 'wrong-password'));
+});
