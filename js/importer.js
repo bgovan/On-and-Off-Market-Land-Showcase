@@ -1,17 +1,17 @@
 // Reads a spreadsheet and lets the person check how its columns were matched.
-import { FIELDS, readFile, toDeals, canLocate, guessMapping, applyMeasured } from './sheet.js';
+import { FIELDS, readFile, toDeals, canLocate, guessMapping, applyMeasured, applyMarkets } from './sheet.js';
 import { el, showDialog, closeDialog, tell } from './ui.js';
 
 // `before` is the matching used last time, so an updated file keeps it where the names still exist.
 export async function importFile(file, { before = {}, done, action = 'Show these properties' }) {
   const fail = (msg) => tell('That file did not load', msg);
-  let tables, measured;
-  try { ({ tables, measured } = await readFile(file)); } catch (e) { return fail(/xlsx or \.csv/.test(e.message) ? e.message : 'The file could not be read. Check that it opens in Excel, then save a fresh .xlsx copy.'); }
+  let tables, measured, markets;
+  try { ({ tables, measured, markets } = await readFile(file)); } catch (e) { return fail(/xlsx or \.csv/.test(e.message) ? e.message : 'The file could not be read. Check that it opens in Excel, then save a fresh .xlsx copy.'); }
   if (!tables.length) return fail('No rows were found. The sheet needs a row of column names with properties under it.');
   // One mapping drives every tab, by column name, because tabs usually share a layout.
   const headers = [...new Set(tables.flatMap((t) => t.headers))], guess = guessMapping(headers);
   const pick = Object.fromEntries(FIELDS.map(([k]) => [k, headers.includes(before[k]) ? before[k] : headers[guess[k]] ?? '']));
-  const build = () => applyMeasured(toDeals(tables.map((t) => ({ ...t, mapping: Object.fromEntries(Object.entries(pick).map(([k, h]) => [k, t.headers.indexOf(h)]).filter(([, i]) => i >= 0)) }))), measured);
+  const build = () => applyMarkets(applyMeasured(toDeals(tables.map((t) => ({ ...t, mapping: Object.fromEntries(Object.entries(pick).map(([k, h]) => [k, t.headers.indexOf(h)]).filter(([, i]) => i >= 0)) }))), measured), markets);
   const summary = el('p', { role: 'status' });
   const refresh = () => {
     const d = build(), n = (f) => d.filter(f).length, unknown = n((x) => x.statusUnknown), lost = n((x) => !canLocate(x));

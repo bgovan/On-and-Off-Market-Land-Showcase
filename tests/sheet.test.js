@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toTables, toDeals, parseStatus, parseNumber, splitParcelIds, guessMapping, forClient, carryOver, splitWorkbook, applyMeasured, canLocate, isPrivateColumn } from '../js/sheet.js';
+import { toTables, toDeals, parseStatus, parseNumber, splitParcelIds, guessMapping, forClient, carryOver, splitWorkbook, applyMeasured, canLocate, isPrivateColumn, applyMarkets } from '../js/sheet.js';
 import { categoryFromText, categoryFromCode } from '../js/landuse.js';
 import { communities, countyNumber, countyName, ringsAcres, insideRings } from '../js/gis.js';
 import { total } from '../js/score.js';
@@ -92,7 +92,7 @@ test('client links', () => {
 
 test('measured tab attaches by site ID, survives an update without it, and hides prices', () => {
   const sites = (price) => ({ sheet: 'Sites', data: [['Site ID', 'Status', 'Property Name', 'Market', 'Asking Price', 'Listing Status', 'Show To Client', 'My Rating'], ['LS-1', 'On Market', 'A', 'Lakeland', price, 'Under contract', 'No', 'Red']] });
-  const m = { parcel: { rings: [[[0, 0]]] }, factors: { zoning: { score: 90, text: 'Zoned' }, value: { score: 10, text: '$5 an acre' } }, nearby: { category: 'industrial', radius: 3, places: [] } }, j = JSON.stringify(m);
+  const m = { parcel: { rings: [[[0, 0]]] }, factors: { zoning: { score: 90, text: 'Zoned' }, value: { score: 10, text: '$5 an acre' }, review: { score: 10, text: 'Reviewed' } }, nearby: { category: 'industrial', radius: 3, places: [] } }, j = JSON.stringify(m);
   const one = splitWorkbook([{ sheet: 'How to', data: [['x'], ['y']] }, sites(5), { sheet: 'Measured', data: [['Site ID', 'Data'], ['LS-1', j.slice(0, 40), j.slice(40)]] }]);
   const [d] = applyMeasured(toDeals(one.tables), one.measured);
   assert.deepEqual([d.status, d.market, d.show, d.rating, d.measured, d.nearbyKey], ['on', 'Lakeland', 'no', 'Red', true, 'industrial:3']);
@@ -100,7 +100,8 @@ test('measured tab attaches by site ID, survives an update without it, and hides
   carryOver([d], next);
   assert.equal(next[0].id, d.id); assert.equal(next[0].factors.zoning.score, 90);
   const c = forClient(d, new Set(['Status', 'Property Name', 'Market']));
-  assert.equal(c.factors.value.text, 'Not shared'); assert.equal(c.factors.zoning.score, 90); assert.ok(!JSON.stringify(c).includes('Red'));
+  assert.equal(c.factors.value.text, 'Not shared'); assert.equal(c.factors.zoning.score, 90); assert.ok(!JSON.stringify(c).includes('Red')); assert.equal(c.factors.review, undefined);
+  assert.equal(forClient(d, new Set(['My Rating'])).factors.review.score, 10);
 });
 
 test('template example rows are skipped and private columns are recognised', () => {
@@ -108,4 +109,12 @@ test('template example rows are skipped and private columns are recognised', () 
   assert.equal(d.length, 1); assert.equal(canLocate(d[0]), false); assert.equal(canLocate({ ...d[0], address: '875 Ocoee Apopka Rd' }), true);
   for (const c of ['Show To Client', 'My Rating', 'LandTech Link', 'Terra Stage', 'Grouped acres (private)', 'Owner']) assert.ok(isPrivateColumn(c), c);
   for (const c of ['Price Note', 'Zoning', 'Highlights', 'Listing Link', 'Listed On']) assert.ok(!isPrivateColumn(c), c);
+});
+
+test('market data attaches by market name and survives an update without the tab', () => {
+  const sites = { sheet: 'Sites', data: [['Site ID', 'Status', 'Property Name', 'Market'], ['A-1', 'On Market', 'x', 'Lakeland / Polk'], ['A-2', 'On Market', 'y', 'Ocala']] };
+  const w = splitWorkbook([sites, { sheet: 'Market data', data: [['Market', 'Vacancy', 'Asking Rent', 'Area Covered', 'Note', 'Source', 'Source Link', 'As Of'], ['Lakeland / Polk', '7.1%', '$8.50 per sq ft a year', 'Polk County', '', 'Report', 'javascript:x', 'Q3 2026']] }]);
+  const d = applyMarkets(toDeals(w.tables), w.markets);
+  assert.equal(d.length, 2); assert.equal(d[0].marketData[0].vacancy, '7.1%'); assert.equal(d[0].marketData[0].link, ''); assert.equal(d[1].marketData, undefined);
+  const next = toDeals(w.tables); carryOver(d, next); assert.equal(next[0].marketData[0].rent, '$8.50 per sq ft a year');
 });

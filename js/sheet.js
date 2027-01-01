@@ -138,6 +138,7 @@ export function carryOver(before, after) {
   const old = new Map(before.map((d) => [d.id, d])), cutoff = Date.now() - 180 * 864e5;
   for (const d of after) {
     const o = old.get(d.id);
+    if (o?.marketData && !d.marketData && norm(o.market) === norm(d.market)) d.marketData = o.marketData;
     if (!o || d.measured) continue;
     if (o.measured) { for (const k of MEASURED) d[k] = o[k]; continue; }     // measured outside the site, so never recomputed here
     if (!o.parcel || !(o.parcel.found > cutoff)) continue;
@@ -214,10 +215,24 @@ export function applyMeasured(deals, measured) {
   return deals;
 }
 
+// Optional "Market data" tab: one row per location group, shown beside the score.
+export function readMarkets(data) {
+  const head = (data[0] || []).map(norm), out = {};
+  const keys = { market: 'market', vacancy: 'vacancy', rent: 'asking rent', covers: 'area covered', note: 'note', source: 'source', link: 'source link', date: 'as of' };
+  for (const row of data.slice(1)) {
+    const m = Object.fromEntries(Object.entries(keys).map(([k, h]) => [k, cellText(row[head.indexOf(h)])]));
+    if (!m.market || !(m.vacancy || m.rent)) continue;
+    if (!/^https?:\/\//i.test(m.link)) m.link = '';
+    (out[norm(m.market)] ||= []).push(m);
+  }
+  return out;
+}
+export const applyMarkets = (deals, markets) => { for (const d of deals) { const m = markets[norm(d.market)]; if (m) d.marketData = m; } return deals; };
+
 // A workbook made from the template keeps its rows on "Sites"; its other tabs are help and lists.
 export function splitWorkbook(sheets) {
-  const named = (re) => sheets.find((s) => re.test(s.sheet.trim())), sites = named(/^sites$/i), m = named(/^measured$/i);
-  return { tables: toTables(sites ? [sites] : sheets.filter((s) => s !== m)), measured: m ? readMeasured(m.data) : {} };
+  const named = (re) => sheets.find((s) => re.test(s.sheet.trim())), sites = named(/^sites$/i), m = named(/^measured$/i), k = named(/^market data$/i);
+  return { tables: toTables(sites ? [sites] : sheets.filter((s) => s !== m && s !== k)), measured: m ? readMeasured(m.data) : {}, markets: k ? readMarkets(k.data) : {} };
 }
 
 export async function readFile(file) {
@@ -225,7 +240,7 @@ export async function readFile(file) {
     const buffer = await file.arrayBuffer();
     return splitWorkbook(await window.readXlsxFile(buffer));
   }
-  if (/\.(csv|tsv|txt)$/i.test(file.name)) return { tables: readCsv(await file.text(), file.name.replace(/\.\w+$/, '')), measured: {} };
+  if (/\.(csv|tsv|txt)$/i.test(file.name)) return { tables: readCsv(await file.text(), file.name.replace(/\.\w+$/, '')), measured: {}, markets: {} };
   throw new Error('Use an .xlsx or .csv file. For an older .xls file, open it and save it as .xlsx first.');
 }
 
@@ -244,8 +259,11 @@ export function forClient(d, keep, n = 1) {
   out.name = d.cols.name && seen('name') && d.raw[d.cols.name] ? d.name : out.address || (out.parcelIds[0] ? `Parcel ${out.parcelIds[0]}` : `${d.status === 'on' ? 'On' : 'Off'} market property ${n}`);
   if (d.factors) {
     out.factors = { ...d.factors };
+    // The review score is your private rating in number form, so it follows that column.
+    if (!(d.cols.rating && keep.has(d.cols.rating))) delete out.factors.review;
     if (!seen('price') || !seen('acres')) for (const [k, f] of Object.entries(out.factors)) if (k === 'price' || f.text?.includes('$')) out.factors[k] = { ...f, score: null, text: 'Not shared' };
   }
+  if (d.marketData && seen('market')) out.marketData = d.marketData;
   if (d.measured) Object.assign(out, { measured: true, radius: d.radius });
   if (d.nearby) Object.assign(out, { nearbyKey: d.nearbyKey, nearby: { ...d.nearby, places: d.nearby.places.slice(0, 100) } });
   out.raw = Object.fromEntries(Object.entries(d.raw).filter(([k]) => keep.has(k)));

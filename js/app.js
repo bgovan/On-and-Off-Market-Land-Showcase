@@ -242,7 +242,16 @@ function detailsTab(d) {
   return out;
 }
 
-function scoreTab(d) {
+// Whole-market figures from published reports: context for the score, never part of it.
+function marketBlock(d) {
+  return (d.marketData || []).length ? el('section', { className: 'market' }, el('h3', {}, 'Industrial market'),
+    d.marketData.map((m) => el('div', {},
+      el('div', { className: 'facts' }, m.vacancy && el('div', {}, el('b', {}, m.vacancy), el('span', {}, 'Vacancy')), m.rent && el('div', {}, el('b', {}, m.rent), el('span', {}, 'Asking rent'))),
+      el('p', { className: 'note' }, [m.covers && `Covers ${m.covers}.`, m.note].filter(Boolean).join(' '), ' Source: ', m.link ? el('a', { href: m.link, target: '_blank', rel: 'noopener noreferrer' }, m.source || 'report') : m.source, m.date && `, ${m.date}`, '. Not part of the score.')))) : null;
+}
+
+function scoreTab(d) { const [top, ...rest] = scoreParts(d); return [top, marketBlock(d), ...rest].filter(Boolean); }
+function scoreParts(d) {
   if (!d.parcel && !d.factors) return [el('p', { className: 'note' }, 'The score needs a matched parcel.')];
   if (!d.factors) return [el('p', { role: 'status' }, 'Checking roads, flood zones, sales and growth.')];
   const t = total(d.factors, state.weights);
@@ -251,6 +260,8 @@ function scoreTab(d) {
     if (d.scoring) return heading.replaceChildren(el('span', { role: 'status' }, 'Working out the score. Searching nearby sales and construction can take a minute or two.'));
     const now = total(d.factors, state.weights);
     heading.replaceChildren(el('b', {}, now.score === null ? 'No score' : String(now.score)), el('span', {}, now.score === null ? 'Too little data' : `out of 100. ${grade(now.score)}, from ${now.used} of ${Object.keys(d.factors).length} factors.`));
+    const { review, ...measured } = d.factors, plain = total(measured, state.weights).score;
+    if (review && review.score !== null && state.source !== 'client' && plain !== null) heading.append(el('p', { className: 'note' }, `${plain} without your review. Clients see that score unless you share the My Rating column.`));
   };
   fill();
   const block = (group) => [el('h3', {}, `${group} factors`), ...Object.entries(d.factors).filter(([, f]) => (f.group || 'Local') === group).map(([k, r]) => {
