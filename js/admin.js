@@ -135,7 +135,10 @@ function edit({ list, src, deals, pick }) {
   if (isUpdate) carryOver(src.deals, deals);
   const isNew = (d) => isUpdate && !known.has(d.id);
   // On a hand-picked list, new rows wait for a yes instead of going straight to the client.
-  const chosen = new Map(deals.map((d) => [d.id, d.show && (isUpdate || !src) ? d.show === 'yes' : !excluded.has(d.id) && !(isNew(d) && excluded.size)]));
+  // What was ticked here last time stands, unless the sheet's own Show To Client answer changed since.
+  const before = new Map(src?.deals.map((d) => [d.id, d.show]));
+  const fromSheet = (d) => d.show && (!src || isNew(d) || (isUpdate && d.show !== before.get(d.id)));
+  const chosen = new Map(deals.map((d) => [d.id, fromSheet(d) ? d.show === 'yes' : !excluded.has(d.id) && !(isNew(d) && excluded.size)]));
   const fresh = deals.filter(isNew).length, now = new Set(deals.map((d) => d.id)), gone = isUpdate ? src.deals.filter((d) => !now.has(d.id) && !excluded.has(d.id)) : [];
   const cols = [...new Set(deals.flatMap((d) => Object.keys(d.raw)))];
   const colBoxes = cols.map((c) => [c, el('input', { type: 'checkbox', checked: src?.cols.includes(c) ? !src.hidden.includes(c) : !isPrivateColumn(c) })]);
@@ -180,7 +183,7 @@ function edit({ list, src, deals, pick }) {
   };
 
   panel(el('h2', {}, list ? `Update ${list.name}` : 'New list'),
-    isUpdate && el('p', { className: 'alert' }, `${count(fresh, 'new property', 'new properties')}, ${int(gone.length)} no longer in the file${gone.length ? ` (${gone.slice(0, 5).map((d) => d.name).join(', ')}${gone.length > 5 ? ' and more' : ''})` : ''}.${fresh && excluded.size && !deals.some((d) => d.show) ? ' New ones are not chosen yet.' : ''} The client link stays the same.`),
+    isUpdate && el('p', { className: 'alert' }, `${count(fresh, 'new property', 'new properties')}, ${int(gone.length)} no longer in the file${gone.length ? ` (${gone.slice(0, 5).map((d) => d.name).join(', ')}${gone.length > 5 ? ' and more' : ''})` : ''}.${fresh && excluded.size && deals.some((d) => isNew(d) && !chosen.get(d.id)) ? ' Some new ones are not ticked yet.' : ''} The client link stays the same.`),
     el('label', {}, 'List name, shown to your client', name),
     el('h3', {}, 'Properties in this list'), el('p', { className: 'picks' }, tally, ' ', el('button', { onclick: all(true) }, 'All'), ' ', el('button', { onclick: all(false) }, 'None'), ' ', el('button', { onclick: all(true, (d) => d.status === 'on') }, 'On market only'), ' ', el('button', { onclick: all(true, (d) => d.status === 'off') }, 'Off market only')),
     el('div', { className: 'pick' }, rows),
