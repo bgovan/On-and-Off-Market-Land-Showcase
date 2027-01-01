@@ -51,7 +51,7 @@ const scoreOf = (d) => (d.scoring ? null : total(d.factors, state.weights).score
 const acresOf = (d) => d.acres || d.parcel?.acres || null;
 
 const placeOf = (d) => d.market || d.county || d.parcel?.county || d.city || 'Other';
-const inTab = (d) => (state.onlyFavs ? state.favs.has(d.id) : d.status === state.status);
+const inTab = (d) => (state.onlyFavs ? state.favs.has(d.id) : d.status === state.status) && (!$('size').value || d.sizeFit === $('size').value);
 
 function visible() {
   const q = $('search').value.trim().toLowerCase(), sort = $('sort').value;
@@ -96,13 +96,13 @@ function renderList() {
         el('strong', {}, d.name),
         el('span', { className: 'key' }, [acres && acresText(acres), priceText(d), !grouped && !state.place && placeOf(d)].filter(Boolean).map((t) => el('span', {}, t))),
         (d.zoning || d.fit) && el('span', { className: 'sub' }, [d.zoning, d.fit && (/^industrial$/i.test(d.fit) ? 'Industrial fit' : `${/^maybe$/i.test(d.fit) ? 'Possible' : d.fit} industrial`)].filter(Boolean).join(', ')),
-        d.highlights && el('span', { className: 'sub hi' }, d.highlights),
+        d.highlights && d.highlights !== `${d.zoning} zoning` && el('span', { className: 'sub hi' }, d.highlights),
         (state.onlyFavs || /contract/i.test(d.listingStatus)) && el('span', { className: 'sub' }, [state.onlyFavs && (d.status === 'on' ? 'On market' : 'Off market'), /contract/i.test(d.listingStatus) && d.listingStatus].filter(Boolean).join(', ')),
         d.statusUnknown && el('span', { className: 'sub warn' }, 'Status not recognised, kept off market'),
         d.parcelError && state.source !== 'client' && el('span', { className: 'sub warn' }, 'Parcel not found')),
       star(d), listing(d, 'Listing'))].filter(Boolean);
   });
-  $('list').replaceChildren(...(items.length ? items : [el('li', { className: 'empty' }, $('search').value ? 'No properties match your search.' : state.onlyFavs ? 'No favorites here yet. Tap the star on a property to keep it.' : `No ${state.status === 'on' ? 'on' : 'off'} market properties${state.place ? ` in ${state.place}` : ''}.`)]));
+  $('list').replaceChildren(...(items.length ? items : [el('li', { className: 'empty' }, $('search').value ? 'No properties match your search.' : $('size').value ? 'No properties of this size here.' : state.onlyFavs ? 'No favorites here yet. Tap the star on a property to keep it.' : `No ${state.status === 'on' ? 'on' : 'off'} market properties${state.place ? ` in ${state.place}` : ''}.`)]));
   $('list').scrollTop = top;
 }
 
@@ -311,6 +311,9 @@ function setDeals(deals, source, listId = source) {
   $('banner').hidden = !note;
   $('banner').textContent = note || '';
   $('clear').hidden = source !== 'mine';
+  const sizes = [...new Set(deals.map((d) => d.sizeFit).filter(Boolean))].sort();
+  $('size').hidden = sizes.length < 2;
+  $('size').replaceChildren(el('option', { value: '' }, 'Any size'), ...sizes.map((s) => el('option', { value: s }, s)));
   select(null);
   locateAll();
 }
@@ -326,6 +329,7 @@ setTitle(CONFIG.title);
 for (const s of ['on', 'off']) $(`btn-${s}`).onclick = () => { Object.assign(state, { status: s, onlyFavs: false }); if (!state.deals.some((d) => inTab(d) && placeOf(d) === state.place)) state.place = ''; select(null); };
 $('btn-fav').onclick = () => { Object.assign(state, { onlyFavs: !state.onlyFavs, place: '' }); select(null); };
 $('search').oninput = $('sort').onchange = () => { renderList(); drawMap(); renderArrows(); };
+$('size').onchange = () => select(null);
 $('prev').onclick = () => move(-1);
 $('next').onclick = () => move(1);
 addEventListener('keydown', (e) => {

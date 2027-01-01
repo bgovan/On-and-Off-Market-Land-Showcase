@@ -21,6 +21,7 @@ export const FIELDS = [
   ['market', 'Market (location group)', ['market', 'market area', 'submarket', 'region', 'area', 'location group']],
   ['highlights', 'Highlights', ['highlights', 'highlight', 'key facts', 'headline']],
   ['fit', 'Industrial fit', ['industrial fit', 'fit']],
+  ['sizeFit', 'Size fit', ['size fit', 'size group']],
   ['priceNote', 'Price note', ['price note', 'pricing note', 'price notes']],
   ['listingStatus', 'Listing status', ['listing status', 'sale status', 'deal status']],
   ['rating', 'My rating (private)', ['my rating', 'rating', 'color', 'colour']],
@@ -170,7 +171,7 @@ export function toDeals(tables) {
         address: text('address'), city: text('city'), zip: text('zip').slice(0, 5),
         ...readCoords(get),
         acres: parseNumber(get('acres')), price: parseNumber(get('price')),
-        siteId: text('siteId'), market: text('market'), highlights: text('highlights'), fit: text('fit'), priceNote: text('priceNote'),
+        siteId: text('siteId'), market: text('market'), highlights: text('highlights'), fit: text('fit'), sizeFit: text('sizeFit'), priceNote: text('priceNote'),
         listingStatus: text('listingStatus'), rating: text('rating'), show: /^(n|no|false|hide|hidden)$/i.test(text('show')) ? 'no' : text('show') ? 'yes' : '',
         flu: text('flu'), zoning: text('zoning'), use: text('use'), notes: text('notes'),
         link: /^https?:\/\//i.test(text('link')) ? text('link') : '',
@@ -237,7 +238,7 @@ export function readCsv(text, name) {
 export function forClient(d, keep, n = 1) {
   const seen = (k) => !d.cols[k] || keep.has(d.cols[k]);
   const out = { id: d.id, status: d.status, parcelIds: seen('parcelId') ? d.parcelIds : [], parcel: d.parcel, mapFlu: d.mapFlu, scoredFor: d.scoredFor, category: d.category, cols: Object.fromEntries(Object.entries(d.cols).filter(([k]) => seen(k))) };
-  for (const k of ['county', 'address', 'city', 'zip', 'flu', 'zoning', 'use', 'notes', 'link', 'market', 'highlights', 'fit', 'priceNote', 'listingStatus']) out[k] = seen(k) ? d[k] : '';
+  for (const k of ['county', 'address', 'city', 'zip', 'flu', 'zoning', 'use', 'notes', 'link', 'market', 'highlights', 'fit', 'sizeFit', 'priceNote', 'listingStatus']) out[k] = seen(k) ? d[k] : '';
   for (const k of ['acres', 'price']) out[k] = seen(k) ? d[k] : null;
   if ((d.cols.lat && seen('lat') && seen('lng')) || (d.cols.coords && seen('coords'))) Object.assign(out, { lat: d.lat, lng: d.lng });
   out.name = d.cols.name && seen('name') && d.raw[d.cols.name] ? d.name : out.address || (out.parcelIds[0] ? `Parcel ${out.parcelIds[0]}` : `${d.status === 'on' ? 'On' : 'Off'} market property ${n}`);

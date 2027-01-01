@@ -45,7 +45,9 @@ main.open { grid-template-columns: 190px 340px 1fr 400px; }
 #side #btn-fav[aria-pressed=true] { background: var(--parcel); color: var(--dark); box-shadow: none; }
 #btn-fav[aria-pressed=true] i, #btn-fav[aria-pressed=true] b { color: inherit; }
 #listing { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-.filters { display: grid; gap: 8px; padding: 12px; }
+.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
+#search { grid-column: 1 / -1; }
+#sort:has(+ [hidden]) { grid-column: 1 / -1; }
 input, select { width: 100%; padding: 7px 9px; border: 1px solid var(--field); border-radius: 6px; background: var(--bg); }
 #progress { padding: 0 14px 8px; font-size: 13px; color: var(--soft); }
 #progress:empty { display: none; }
@@ -191,7 +193,6 @@ dialog p { margin: 8px 0; }
   #detail { grid-row: 2; border: 0; }
   .arrow { width: 44px; height: 54px; }
   #place { top: 8px; left: 8px; }
-  .filters { grid-template-columns: 1fr 130px; }
   .facts { flex-wrap: wrap; gap: 12px 22px; }
   .mapgrid, .checks { grid-template-columns: 1fr; }
 }
