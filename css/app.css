@@ -138,7 +138,7 @@ dt { color: var(--soft); padding-right: 10px; }
 .alert { padding: 9px 11px; background: #3a3217; color: #ffe9a3; border-radius: 6px; margin-bottom: 12px; font-size: 14px; }
 .total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 16px; }
 .total span { flex: 1; min-width: 180px; }
-.total .note { flex-basis: 100%; margin: 0; }
+.total .note, .total .alert { flex-basis: 100%; margin: 0; }
 .total b { font-size: 52px; line-height: 1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .factor { padding: 10px 0; border-top: 1px solid var(--line); }
 .factor .top { display: flex; justify-content: space-between; gap: 10px; }

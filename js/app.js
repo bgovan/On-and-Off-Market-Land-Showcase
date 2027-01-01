@@ -78,6 +78,9 @@ const priceText = (d) => (d.price ? money(d.price) : d.priceNote || (d.status ==
 const level = (s) => (s >= 75 ? 'strong' : s >= 55 ? 'good' : s >= 35 ? 'fair' : 'weak');
 const listing = (d, text) => d.link && el('a', { className: 'listing', href: d.link, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${text} for ${d.name}, opens a new tab` }, `${text} ↗`);
 
+// A high total can hide that the heaviest factor is missing, so say so wherever the total shows.
+const noZoning = (d) => d.factors?.zoning?.score === null && !d.factors.zoning.pending;
+
 function renderList() {
   document.body.classList.toggle('off', state.status === 'off' && !state.onlyFavs);
   for (const s of ['on', 'off']) {
@@ -98,6 +101,7 @@ function renderList() {
         (d.zoning || d.fit) && el('span', { className: 'sub' }, [d.zoning, d.fit && (/^industrial$/i.test(d.fit) ? 'Industrial fit' : `${/^maybe$/i.test(d.fit) ? 'Possible' : d.fit} industrial`)].filter(Boolean).join(', ')),
         d.highlights && d.highlights !== `${d.zoning} zoning` && el('span', { className: 'sub hi' }, d.highlights),
         (state.onlyFavs || /contract/i.test(d.listingStatus)) && el('span', { className: 'sub' }, [state.onlyFavs && (d.status === 'on' ? 'On market' : 'Off market'), /contract/i.test(d.listingStatus) && d.listingStatus].filter(Boolean).join(', ')),
+        noZoning(d) && el('span', { className: 'sub warn' }, 'Zoning not confirmed'),
         d.statusUnknown && el('span', { className: 'sub warn' }, 'Status not recognised, kept off market'),
         d.parcelError && state.source !== 'client' && el('span', { className: 'sub warn' }, 'Parcel not found')),
       star(d), listing(d, 'Listing'))].filter(Boolean);
@@ -260,6 +264,7 @@ function scoreParts(d) {
     if (d.scoring) return heading.replaceChildren(el('span', { role: 'status' }, 'Working out the score. Searching nearby sales and construction can take a minute or two.'));
     const now = total(d.factors, state.weights);
     heading.replaceChildren(el('b', {}, now.score === null ? 'No score' : String(now.score)), el('span', {}, now.score === null ? 'Too little data' : `out of 100. ${grade(now.score)}, from ${now.used} of ${Object.keys(d.factors).length} factors.`));
+    if (noZoning(d)) heading.append(el('p', { className: 'alert' }, 'Zoning is not confirmed for this site, so it is not counted in this score. Check it with the city or county.'));
     const { review, ...measured } = d.factors, plain = total(measured, state.weights).score;
     if (review && review.score !== null && state.source !== 'client' && plain !== null) heading.append(el('p', { className: 'note' }, `${plain} without your review. Clients see that score unless you share the My Rating column.`));
   };
