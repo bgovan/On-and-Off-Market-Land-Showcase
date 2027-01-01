@@ -1,14 +1,15 @@
 import { CONFIG } from './config.js';
 import { readCsv, toDeals, canLocate } from './sheet.js';
-import { $, el, int, money, acresText, save, load, tell } from './ui.js';
+import { $, el, int, money, acresText, save, load, tell, showDialog, closeDialog } from './ui.js';
 import { importFile } from './importer.js';
 import { locate, categoryOf, findNearby, nearbyKey } from './lookup.js';
 import { CATEGORIES, categoryFromText } from './landuse.js';
 import { runFactors, total, weightOf, grade } from './score.js';
 import { parseLink, openLink } from './store.js';
+import { Board, boardId, readProject, cleanName, sameName } from './stars.js';
 
 const STORE = 'land-showcase-list', WEIGHTS = 'land-showcase-weights-2';
-const state = { deals: [], status: 'on', selected: null, tab: 'details', source: 'sample', favKey: '', favs: new Set(), onlyFavs: false, place: '', weights: {} };
+const state = { deals: [], status: 'on', selected: null, tab: 'details', source: 'sample', favKey: '', favs: new Set(), onlyFavs: false, person: '', board: null, place: '', weights: {} };
 let generation = 0;                       // bumped when a new list loads, so old lookups are ignored
 
 /* ---------- map ---------- */
@@ -51,7 +52,15 @@ const scoreOf = (d) => (d.scoring ? null : total(d.factors, state.weights).score
 const acresOf = (d) => d.acres || d.parcel?.acres || null;
 
 const placeOf = (d) => d.market || d.county || d.parcel?.county || d.city || 'Other';
-const inTab = (d) => (state.onlyFavs ? state.favs.has(d.id) : d.status === state.status) && (!$('size').value || d.sizeFit === $('size').value);
+// Who starred a site. In your own full view, client stars show by name and yours stay private.
+const canShare = () => state.board && state.source === 'client';
+const others = (d) => state.starred?.get(d.id) || [];
+const isFav = (d) => (state.person ? others(d).some((n) => sameName(n, state.person)) : state.favs.has(d.id) || others(d).length > 0);
+const starLine = (d) => {
+  const names = others(d).map((n) => (canShare() && sameName(n, state.board.name) ? 'you' : n)).sort((a, b) => (b === 'you') - (a === 'you') || a.localeCompare(b));
+  return names.length ? `Starred by ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}` : '';
+};
+const inTab = (d) => (state.onlyFavs ? isFav(d) : d.status === state.status) && (!$('size').value || d.sizeFit === $('size').value);
 
 function visible() {
   const q = $('search').value.trim().toLowerCase(), sort = $('sort').value;
@@ -69,7 +78,8 @@ function renderSide() {
   for (const d of pool) tally.set(placeOf(d), (tally.get(placeOf(d)) || 0) + 1);
   if (state.place && !tally.has(state.place)) tally.set(state.place, 0);
   $('btn-fav').setAttribute('aria-pressed', state.onlyFavs);
-  $('btn-fav').querySelector('b').textContent = state.deals.filter((d) => state.favs.has(d.id)).length;
+  $('btn-fav').querySelector('b').textContent = state.deals.filter((d) => state.favs.has(d.id) || others(d).length).length;
+  renderPeople();
   const item = (label, place, n) => el('button', { 'aria-pressed': state.place === place, onclick: () => { state.place = place; select(null); } }, el('span', {}, label), ' ', el('b', {}, String(n)));
   $('places').replaceChildren(item('All', '', pool.length), ...[...tally].sort((a, b) => a[0].localeCompare(b[0])).map(([p, n]) => item(p, p, n)));
 }
@@ -101,6 +111,7 @@ function renderList() {
         (d.zoning || d.fit) && el('span', { className: 'sub' }, [d.zoning, d.fit && (/^industrial$/i.test(d.fit) ? 'Industrial fit' : `${/^maybe$/i.test(d.fit) ? 'Possible' : d.fit} industrial`)].filter(Boolean).join(', ')),
         d.highlights && d.highlights !== `${d.zoning} zoning` && el('span', { className: 'sub hi' }, d.highlights),
         (state.onlyFavs || /contract/i.test(d.listingStatus)) && el('span', { className: 'sub' }, [state.onlyFavs && (d.status === 'on' ? 'On market' : 'Off market'), /contract/i.test(d.listingStatus) && d.listingStatus].filter(Boolean).join(', ')),
+        starLine(d) && el('span', { className: 'sub stars' }, starLine(d)),
         noZoning(d) && el('span', { className: 'sub warn' }, 'Zoning not confirmed'),
         d.statusUnknown && el('span', { className: 'sub warn' }, 'Status not recognised, kept off market'),
         d.parcelError && state.source !== 'client' && el('span', { className: 'sub warn' }, 'Parcel not found')),
@@ -117,9 +128,65 @@ function star(d) {
     const box = e.currentTarget.closest('#detail') ? $('detail') : $('list');
     if (on) state.favs.delete(d.id); else state.favs.add(d.id);
     save(state.favKey, [...state.favs]);
+    if (canShare()) { if (state.board.name) { state.board.set(d.id, !on); tallyStars(); } else askName(); }
     renderList(); drawMap(); renderDetail(); renderArrows();
     [...box.querySelectorAll('[data-star]')].find((b) => b.dataset.star === d.id)?.focus();
   } }, on ? '★' : '☆');
+}
+
+function tallyStars() {
+  state.starred = new Map();
+  for (const s of state.board.all()) state.starred.set(s.site, [...(state.starred.get(s.site) || []), s.name]);
+  if (canShare() && state.board.name) { state.favs = new Set(state.board.mine()); save(state.favKey, [...state.favs]); }
+}
+// Someone's stars changed: refresh what shows them and leave the open tab and scroll alone.
+function starsChanged() {
+  tallyStars();
+  renderList(); renderArrows();
+  if (state.onlyFavs) drawMap();
+  const d = current(), b = d && $('detail').querySelector('[data-star]');
+  if (b && !$('detail').contains(document.activeElement)) b.replaceWith(star(d));
+  if (d) $('detail').querySelector('.starline').textContent = starLine(d);
+}
+
+function renderPeople() {
+  const b = state.board, names = b ? b.names().filter((n) => state.deals.some((d) => others(d).some((x) => sameName(x, n)))) : [];
+  if (state.person && !names.some((n) => sameName(n, state.person))) state.person = '';
+  $('people').hidden = !state.onlyFavs || names.length < 2;
+  const pick = (label, person) => el('button', { 'aria-pressed': sameName(state.person, person), onclick: () => { state.person = person; select(null); } }, label);
+  $('people').replaceChildren(pick('Everyone', ''), ...names.map((n) => pick(canShare() && sameName(n, b.name) ? `${n} (you)` : n, n)));
+  const local = state.deals.filter((d) => state.favs.has(d.id)).length;
+  $('who').hidden = !canShare();
+  if (!canShare()) return;
+  $('who').replaceChildren(...(b.name ? [el('span', {}, `Starring as ${b.name}`), ' ', el('button', { onclick: askName }, 'Change')]
+    : [el('span', {}, local ? 'Your stars are only on this device.' : 'Add your name to share stars.'), ' ', el('button', { onclick: askName }, local ? 'Share them' : 'Add name')]),
+    ...(b.offline ? [el('small', { role: 'status' }, 'Shared stars are not reachable right now. Yours are kept here and sent later.')] : []));
+}
+
+function askName() {
+  const b = state.board, known = b.names().filter((n) => !sameName(n, b.name)), err = el('p', { className: 'error', role: 'alert' });
+  const input = el('input', { maxLength: 40, autocomplete: 'given-name', value: b.name, placeholder: 'First name' });
+  const use = (name) => {
+    if (!cleanName(name)) { err.textContent = 'Type your name.'; input.focus(); return; }
+    // Stars saved here before there was a name go along. Switching to another name leaves the old one's alone.
+    const carry = b.name ? [] : [...state.favs];
+    closeDialog(); b.setName(name, carry); starsChanged(); renderDetail();
+  };
+  showDialog(el('h2', {}, b.name ? 'Change your name' : 'Who is starring?'),
+    el('p', {}, 'Everyone with this link sees which sites you star. On another phone or computer, use the same name to get your stars back.'),
+    known.length > 0 && el('div', { className: 'people' }, known.map((n) => el('button', { onclick: () => use(n) }, `I am ${n}`))),
+    el('form', { onsubmit: (e) => { e.preventDefault(); use(input.value); } }, el('label', {}, 'Your name', input), err,
+      el('div', { className: 'actions' }, el('button', { type: 'button', onclick: closeDialog }, 'Not now'), el('button', { type: 'submit', className: 'primary' }, 'Save'))));
+  input.focus();
+}
+
+// Shared stars arrive after the list is on screen, so a slow database never holds it up.
+async function shareStars(link) {
+  const project = await readProject();
+  if (!project) return;
+  state.board = new Board({ project, board: await boardId(link), key: `land-showcase-stars-${link.id}`, changed: starsChanged });
+  starsChanged();
+  state.board.watch();
 }
 
 function move(by) {
@@ -219,6 +286,7 @@ function renderDetail() {
       acres && el('div', {}, el('b', {}, acresText(acres)), el('span', {}, 'Size')),
       d.price && acres && el('div', {}, el('b', {}, money(d.price / acres)), el('span', {}, 'Per acre')),
       score !== null && el('div', {}, el('b', { className: level(score) }, String(score)), el('span', {}, 'Score'))),
+    el('p', { className: 'starline' }, starLine(d)),
     (d.link || d.listingStatus) && el('p', { className: 'cta' }, listing(d, 'View listing'), d.listingStatus && el('span', {}, d.listingStatus)),
     el('div', { className: 'tabs', role: 'tablist' }, Object.entries(tabs).map(([k, label]) => el('button', { role: 'tab', 'aria-selected': state.tab === k, onclick: () => { state.tab = k; renderDetail(); openTab(); $('detail').querySelector(`[aria-selected=true]`).focus(); } }, label))),
     d.parcelError && el('div', { className: 'alert' }, state.source === 'client' ? 'There is no parcel outline for this site yet.' : d.parcelError),
@@ -342,8 +410,8 @@ const preview = (file) => importFile(file, { done: (deals) => {
 /* ---------- start ---------- */
 const setTitle = (t) => { document.title = $('title').textContent = t; };
 setTitle(CONFIG.title);
-for (const s of ['on', 'off']) $(`btn-${s}`).onclick = () => { Object.assign(state, { status: s, onlyFavs: false }); if (!state.deals.some((d) => inTab(d) && placeOf(d) === state.place)) state.place = ''; select(null); };
-$('btn-fav').onclick = () => { Object.assign(state, { onlyFavs: !state.onlyFavs, place: '' }); select(null); };
+for (const s of ['on', 'off']) $(`btn-${s}`).onclick = () => { Object.assign(state, { status: s, onlyFavs: false, person: '' }); if (!state.deals.some((d) => inTab(d) && placeOf(d) === state.place)) state.place = ''; select(null); };
+$('btn-fav').onclick = () => { Object.assign(state, { onlyFavs: !state.onlyFavs, person: '', place: '' }); select(null); };
 $('search').oninput = $('sort').onchange = () => { renderList(); drawMap(); renderArrows(); };
 $('size').onchange = () => select(null);
 $('prev').onclick = () => move(-1);
@@ -368,7 +436,8 @@ async function start() {
       if (!link) throw new Error('This link is incomplete. Copy the whole link and try again.');
       const list = await openLink(link);
       setTitle(list.name);
-      return setDeals(list.deals, 'client', link.id);
+      setDeals(list.deals, 'client', link.id);
+      return shareStars(link);
     } catch (e) { $('progress').textContent = ''; return tell('This list did not open', e.message); }
   }
   if (location.hash === '#admin') {
@@ -377,7 +446,7 @@ async function start() {
   }
   const full = location.hash.match(/^#full=([a-z0-9]{10})$/);
   if (full) {                                                 // your own view of one list
-    try { const { list, deals } = await (await import('./admin.js')).openFull(full[1]); setTitle(list.name); return setDeals(deals, 'admin', `full-${list.id}`); }
+    try { const { list, deals } = await (await import('./admin.js')).openFull(full[1]); setTitle(list.name); setDeals(deals, 'admin', `full-${list.id}`); return shareStars(list); }
     catch { location.hash = '#admin'; return; }
   }
   const mine = load(STORE);

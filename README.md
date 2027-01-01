@@ -21,6 +21,8 @@ Use the same key and password to sign in on another device. The key stays in you
 
 **Upload new version** replaces the list behind the same link. Properties are recognised by parcel ID, then coordinates, then address, so a client's favorites survive the update.
 
+**Shared favorites** are off until you connect a free Firestore database under **Set up** in the control panel, which has the steps and the rules to paste. Then everyone with a client link sees the same stars with names, and **See stars** shows them to you. The database holds only names and site ids. Each list has its own board, whose address comes from the secret part of the link. Anyone with a link can add or remove stars on that list under any name. If the database is unreachable, stars stay in the browser and are sent later.
+
 Clients move between properties with the arrows at the sides of the map or the arrow keys. Stars are kept in the client's own browser, so they do not follow them to another device and you cannot see them.
 
 **Load spreadsheet** on the map page is a private preview that is never saved to the site.

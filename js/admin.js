@@ -5,12 +5,13 @@ import { importFile } from './importer.js';
 import { forClient, carryOver, isPrivateColumn } from './sheet.js';
 import { locate, prepare } from './lookup.js';
 import { makePassword } from './crypto.js';
-import { Store, linkFor, clientFile } from './store.js';
+import { Store, linkFor, clientFile, openLink } from './store.js';
+import { RULES, projectFrom, projectFile, readProject, testProject, boardId, readBoard, clearStars, sameName } from './stars.js';
 
 const LOGIN = 'land-showcase-admin';
 const owner = new URL(CONFIG.repo).pathname.split('/')[1];
 const TOKEN_URL = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: 'Land showcase site', description: 'Lets the control panel save client lists', target_name: owner, expires_in: 366, contents: 'write' })}`;
-let store = null, goingLive = {}, busy = false;
+let store = null, goingLive = {}, busy = false, project;      // project: the shared-stars database, '' when off
 
 const panel = (...kids) => { $('panel').replaceChildren(el('div', { className: 'panel' }, kids.flat())); $('panel').scrollTop = 0; };
 const count = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`;
@@ -96,7 +97,63 @@ function home(note = '') {
     el('p', {}, el('a', { href: 'data/site-list-template.xlsx', download: '' }, 'Download the spreadsheet template')),
     note && el('p', { className: 'alert', role: 'status' }, note),
     store.lists.length ? el('ul', { className: 'lists' }, store.lists.map(card)) : el('p', { className: 'empty' }, 'No lists yet. Upload a spreadsheet, choose the properties for a client, and you get a private link to send.'),
+    starsSection(),
     el('p', {}, el('button', { onclick: signOut }, 'Sign out')));
+}
+
+/* ---------- shared favorites ---------- */
+function starsSection() {
+  const box = el('section', { className: 'sharing' }, el('h3', {}, 'Shared favorites'));
+  const fill = () => box.append(el('p', {}, project ? 'On. Everyone with a client link sees the same stars, with names.' : 'Off. Each person’s stars stay in their own browser. A free Google database lets a client and their partners share stars, and lets you see them.'),
+    el('button', { onclick: starsSetup }, project ? 'Change settings' : 'Set up'));
+  if (project !== undefined) fill(); else readProject().then((p) => { project ??= p; fill(); });
+  return box;
+}
+
+function starsSetup() {
+  const input = el('input', { value: project || '', placeholder: 'For example, land-stars-4f2a1', autocomplete: 'off', spellcheck: false }), err = el('p', { className: 'error', role: 'alert' });
+  const out = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+  const rules = el('textarea', { readOnly: true, rows: 8, value: RULES, 'aria-label': 'Database rules' });
+  const copied = el('span', { role: 'status' });
+  const copy = async () => { try { await navigator.clipboard.writeText(RULES); copied.textContent = ' Copied.'; } catch { rules.select(); copied.textContent = ' Press Ctrl+C to copy.'; } };
+  const put = async (next, note) => { await store.saveSettings(projectFile(next)); project = next; home(note); };
+  const turnOn = async (e) => {
+    const id = projectFrom(input.value), b = e.target;
+    if (!id) { err.textContent = 'That does not look like a project ID. It has only lowercase letters, numbers and dashes.'; input.focus(); return; }
+    b.disabled = true; err.textContent = 'Testing the database.';
+    try { await testProject(id); err.textContent = 'The test passed. Saving.'; await put(id, 'Shared favorites are on. Client links pick this up in a minute or two, and the links stay the same.'); }
+    catch (x) { err.textContent = x.message; b.disabled = false; }
+  };
+  const turnOff = async (e) => { e.target.disabled = true; err.textContent = 'Saving.'; try { await put('', 'Shared favorites are off. Stars already in the database are still there.'); } catch (x) { err.textContent = x.message; e.target.disabled = false; } };
+  panel(el('h2', {}, 'Shared favorites'),
+    el('p', {}, 'This uses Firestore, a free database from Google. It asks for no card. It holds only first names and which sites they starred, never prices, addresses or owners.'),
+    el('h3', {}, '1. Create the project'), el('p', {}, 'Open the ', out('https://console.firebase.google.com/', 'Firebase console'), ', sign in with a Google account, and add a project. Any name works. You can turn Google Analytics off. Stay on the free Spark plan.'),
+    el('h3', {}, '2. Create the database'), el('p', {}, 'In the left menu open Databases & Storage, then Firestore, and choose Create database. If it asks for an edition, pick Standard. Keep the name as (default), pick a location in the United States, choose production mode, and create it.'),
+    el('h3', {}, '3. Paste the rules'), el('p', {}, 'Open the Rules tab, delete what is there, paste these, and press Publish. They keep each client’s stars apart.'), rules, el('p', {}, el('button', { onclick: copy }, 'Copy rules'), copied),
+    el('h3', {}, '4. Connect it'), el('p', {}, 'Click the gear, then Project settings, and copy the Project ID. Pasting the address of your Firebase page also works.'), el('label', {}, 'Project ID', input), err,
+    el('div', { className: 'actions' }, el('button', { onclick: () => home() }, 'Back'), project && el('button', { onclick: turnOff }, 'Turn off'), el('button', { className: 'primary', onclick: turnOn }, 'Test and turn on')));
+}
+
+// Who starred what in one list. Names of sites come from the version the client sees.
+async function showStars(l) {
+  project ||= await readProject();
+  if (!project) return starsSetup();
+  const board = await boardId(l), [stars, list] = await Promise.all([readBoard(project, board).catch(() => { throw new Error('The stars could not be loaded. Try again in a minute.'); }), openLink(l)]);
+  const site = new Map(list.deals.map((d) => [d.id, d])), live = stars.filter((s) => site.has(s.site));
+  const people = [...new Map(live.map((s) => [s.name.toLowerCase(), s.name])).values()].sort((a, b) => a.localeCompare(b));
+  const by = new Map(); for (const s of live) by.set(s.site, [...(by.get(s.site) || []), s.name]);
+  const rows = [...by].sort((a, b) => b[1].length - a[1].length || site.get(a[0]).name.localeCompare(site.get(b[0]).name));
+  const err = el('p', { className: 'error', role: 'alert' });
+  const remove = (name) => async (e) => {
+    const b = e.target;
+    if (b.dataset.sure !== 'yes') { b.dataset.sure = 'yes'; b.textContent = `Really remove all of ${name}’s stars?`; return; }
+    b.disabled = true; try { await clearStars(project, board, name); await showStars(l); } catch { err.textContent = 'The stars could not be removed. Try again in a minute.'; b.disabled = false; }
+  };
+  showDialog(el('h2', {}, `Stars in ${l.name}`),
+    rows.length ? [el('ul', { className: 'starred' }, rows.map(([id, names]) => el('li', {}, el('b', {}, site.get(id).name), el('small', {}, names.sort((a, b) => a.localeCompare(b)).join(', '))))),
+      el('h3', {}, 'People'), el('ul', { className: 'starred' }, people.map((n) => el('li', {}, el('span', {}, `${n}, ${count(live.filter((s) => sameName(s.name, n)).length, 'star')}`), el('button', { onclick: remove(n) }, 'Remove'))))]
+      : el('p', {}, 'Nobody has starred anything yet.'), err,
+    el('div', { className: 'actions' }, el('button', { onclick: closeDialog }, 'Close')));
 }
 
 function card(l) {
@@ -110,6 +167,7 @@ function card(l) {
       el('button', { className: 'primary', onclick: copy }, 'Copy client link'),
       el('a', { className: 'button', href: link, target: '_blank', rel: 'noopener' }, 'View as client'),
       el('a', { className: 'button', href: `#full=${l.id}` }, 'View everything'),
+      el('button', { onclick: work('Loading stars.', () => showStars(l)) }, 'See stars'),
       el('button', { onclick: () => pickFile(async (f) => {
         msg.textContent = 'Opening the current list.';
         try { const src = await store.source(l.id); msg.textContent = ''; importFile(f, { before: src.pick, action: 'Next', done: (deals, pick) => edit({ list: l, src, deals, pick }) }); } catch (x) { msg.textContent = x.message; }
@@ -124,7 +182,7 @@ function removeDialog(l) {
     el('p', {}, 'Locked copies stay in the repository history. Someone technical who kept the link could still open one.'), err,
     el('div', { className: 'actions' }, el('button', { onclick: closeDialog }, 'Keep it'), el('button', { className: 'danger', onclick: async (e) => {
       e.target.disabled = true; err.textContent = 'Deleting.';
-      try { await store.remove(l.id); closeDialog(); home(); } catch (x) { err.textContent = x.message; e.target.disabled = false; }
+      try { await store.remove(l.id); if (project) await boardId(l).then((b) => clearStars(project, b)).catch(() => {}); closeDialog(); home(); } catch (x) { err.textContent = x.message; e.target.disabled = false; }
     } }, 'Delete list')));
 }
 

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'self' https://api.github.com https://services1.arcgis.com https://services9.arcgis.com https://hazards.fema.gov https://geocode.arcgis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'self' https://api.github.com https://services1.arcgis.com https://services9.arcgis.com https://hazards.fema.gov https://geocode.arcgis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Florida Land Showcase</title>
 <meta name="theme-color" content="#12171b">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 4l7-2 5 4-2 8-8-1z' fill='%23ffd84d' stroke='%2314312b' stroke-width='1.5'/%3E%3C/svg%3E">
@@ -31,6 +31,7 @@
 <main>
   <nav id="side" aria-label="Favorites and locations">
     <button id="btn-fav" aria-pressed="false"><span><i aria-hidden="true">★</i> Favorites</span> <b></b></button>
+    <div id="who" hidden></div>
     <h2>Locations</h2>
     <div id="places"></div>
   </nav>
@@ -45,6 +46,7 @@
       </select>
       <select id="size" aria-label="Size" hidden></select>
     </div>
+    <div id="people" class="people" role="group" aria-label="Whose favorites" hidden></div>
     <p id="progress" role="status"></p>
     <ul id="list"></ul>
   </section>

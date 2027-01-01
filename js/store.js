@@ -78,6 +78,9 @@ export class Store {
     return { list, stamp: client.iv };
   }
 
+  // Small public settings, such as which database holds the shared stars.
+  async saveSettings(files) { await this.commit(files); }
+
   async remove(id) {
     await this.open();
     const lists = this.lists.filter((l) => l.id !== id);

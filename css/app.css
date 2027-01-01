@@ -62,6 +62,21 @@ input, select { width: 100%; padding: 7px 9px; border: 1px solid var(--field); b
 #list .key { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 2px 0; font-variant-numeric: tabular-nums; }
 #list .sub { color: var(--soft); font-size: 13px; line-height: 1.35; }
 #list .hi { color: var(--ink); }
+#list .stars, .starline { color: var(--parcel); }
+.starline { margin: 0 0 12px; font-size: 14px; }
+.starline:empty { display: none; }
+#who { padding: 8px 10px 0; font-size: 13px; line-height: 1.4; color: var(--soft); overflow-wrap: anywhere; }
+#side #who button { display: inline; width: auto; min-height: 0; padding: 0; border: 0; background: none; color: var(--link, #7ebcff); text-decoration: underline; }
+#who small { display: block; margin-top: 6px; color: var(--off); }
+.people { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+.people button { min-height: 36px; padding: 4px 12px; }
+.people button[aria-pressed=true] { background: var(--parcel); color: var(--dark); }
+#dialog .people { padding: 0 0 14px; }
+.sharing { padding-top: 16px; border-top: 1px solid var(--line); margin-bottom: 24px; }
+.panel textarea { width: 100%; font: 12px/1.5 ui-monospace, monospace; color: var(--ink); background: var(--bg); border: 1px solid var(--field); border-radius: 6px; padding: 10px; }
+.starred { list-style: none; margin: 0 0 12px; padding: 0; }
+.starred li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.starred small { color: var(--parcel); }
 #list .warn { color: var(--off); }
 #list .row > .chip { grid-column: 1; grid-row: 1 / span 6; }
 .chip { width: 44px; height: 40px; display: grid; place-items: center; border-radius: 6px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--dark); }
@@ -192,6 +207,8 @@ dialog p { margin: 8px 0; }
   #side { grid-row: 1; display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; border: 0; }
   #side h2 { display: none; }
   #places { display: flex; gap: 6px; }
+  #who { flex: 0 0 auto; align-self: center; max-width: 230px; padding: 0 4px; }
+  #side #who button { min-height: 32px; }
   #side button { width: auto; white-space: nowrap; border: 1px solid var(--line); min-height: 40px; }
   #stage { grid-row: 2; }
   main:not(.open) .leaflet-control-layers { display: none; }
