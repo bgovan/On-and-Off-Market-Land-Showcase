@@ -221,7 +221,7 @@ export function readMarkets(data) {
   const keys = { market: 'market', vacancy: 'vacancy', rent: 'asking rent', covers: 'area covered', note: 'note', source: 'source', link: 'source link', date: 'as of' };
   for (const row of data.slice(1)) {
     const m = Object.fromEntries(Object.entries(keys).map(([k, h]) => [k, cellText(row[head.indexOf(h)])]));
-    if (!m.market || !(m.vacancy || m.rent)) continue;
+    if (!m.market || !(m.vacancy || m.rent || m.note)) continue;
     if (!/^https?:\/\//i.test(m.link)) m.link = '';
     (out[norm(m.market)] ||= []).push(m);
   }

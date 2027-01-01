@@ -246,8 +246,8 @@ function detailsTab(d) {
 function marketBlock(d) {
   return (d.marketData || []).length ? el('section', { className: 'market' }, el('h3', {}, 'Industrial market'),
     d.marketData.map((m) => el('div', {},
-      el('div', { className: 'facts' }, m.vacancy && el('div', {}, el('b', {}, m.vacancy), el('span', {}, 'Vacancy')), m.rent && el('div', {}, el('b', {}, m.rent), el('span', {}, 'Asking rent'))),
-      el('p', { className: 'note' }, [m.covers && `Covers ${m.covers}.`, m.note].filter(Boolean).join(' '), ' Source: ', m.link ? el('a', { href: m.link, target: '_blank', rel: 'noopener noreferrer' }, m.source || 'report') : m.source, m.date && `, ${m.date}`, '. Not part of the score.')))) : null;
+      (m.vacancy || m.rent) && el('div', { className: 'facts' }, m.vacancy && el('div', {}, el('b', {}, m.vacancy), el('span', {}, 'Vacancy')), m.rent && el('div', {}, el('b', {}, m.rent), el('span', {}, 'Asking rent'))),
+      el('p', { className: 'note' }, [m.covers && `Covers ${m.covers.replace(/^All of/, 'all of')}.`, m.note].filter(Boolean).join(' '), (m.source || m.link) && ' Source: ', m.link ? el('a', { href: m.link, target: '_blank', rel: 'noopener noreferrer' }, m.source || 'report') : m.source, m.source && m.date && !m.source.includes(m.date) && `, ${m.date}`, (m.source || m.link) && '.', (m.vacancy || m.rent) && ' Not part of the score.')))) : null;
 }
 
 function scoreTab(d) { const [top, ...rest] = scoreParts(d); return [top, marketBlock(d), ...rest].filter(Boolean); }
