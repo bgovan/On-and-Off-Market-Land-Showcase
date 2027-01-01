@@ -4,16 +4,32 @@ A website that turns a spreadsheet of land deals into a map your client can brow
 
 It is plain HTML and JavaScript with no build step, so GitHub Pages can host it as is.
 
-## Use it
+## Set up the control panel
 
-1. Open the site and choose **Load spreadsheet**, or drop a file anywhere on the page. It reads `.xlsx` and `.csv`.
-2. Check the matched columns, then choose **Show these properties**. The list stays in your browser.
-3. Choose **Create client file**, pick the columns your client may see, and keep the password.
-4. Upload the saved `deals.enc.json` to the `data` folder here. The site then asks for the password.
+1. Turn on GitHub Pages for this repository (Settings, Pages, Deploy from a branch).
+2. Open the site and choose **Control panel**.
+3. Create a GitHub access key with the link on that page. Limit it to this repository. It needs Contents set to Read and write, and nothing else.
+4. Make up an admin password and save it somewhere safe. It cannot be recovered.
 
-To load a new spreadsheet after that, add `#manage` to the end of the site address.
+Use the same key and password to sign in on another device. The key stays in your browser and is only ever sent to GitHub.
 
-> **This repository is public. Never commit the spreadsheet itself.** Only the locked `deals.enc.json` belongs here. Old versions stay in the repository history, so anyone who has an old password can still open the file it matched.
+## Send a list to a client
+
+1. Choose **New list from spreadsheet** and check the matched columns.
+2. Tick the properties and the columns this client may see, then publish.
+3. Choose **Copy client link** and send it. Anyone who has the link can open the list, so send it only to that client.
+
+**Upload new version** replaces the list behind the same link. Properties are recognised by parcel ID, then coordinates, then address, so a client's favorites survive the update.
+
+Clients move between properties with the arrows at the sides of the map or the arrow keys. Stars are kept in the client's own browser, so they do not follow them to another device and you cannot see them.
+
+**Load spreadsheet** on the map page is a private preview that is never saved to the site.
+
+## How lists are protected
+
+> **This repository is public. Never commit a spreadsheet to it.**
+
+The control panel stores each list as two encrypted files in `data/lists`. One opens only with the key inside the client link. The other holds the full spreadsheet, including hidden columns, and opens only with your admin password. Old encrypted versions stay in the repository history after an update or a delete.
 
 ## Spreadsheet columns
 
@@ -46,7 +62,7 @@ Looking up a property sends its parcel ID, address or location, and a rough size
 
 Future land use comes from your spreadsheet. If it is missing, the site falls back to the tax roll land use. You can also list county future land use maps in `js/config.js`.
 
-The state parcel service is slow over wide areas. A 3 mile search takes about 30 to 90 seconds the first time and is then remembered until the page is refreshed. A client file keeps the outlines and any scores you opened before saving it.
+The state parcel service is slow over wide areas. A 3 mile search takes about 30 to 90 seconds the first time and is then remembered until the page is refreshed. Tick the speed option when you publish to work this out for your client ahead of time.
 
 ## Develop
 

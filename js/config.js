@@ -2,7 +2,6 @@
 export const CONFIG = {
   title: 'Florida Land Showcase',
   repo: 'https://github.com/bgovan/On-and-Off-Market-Land-Showcase',
-  publishedFile: 'data/deals.enc.json',
   sampleFile: 'data/sample.csv',
 
   services: {

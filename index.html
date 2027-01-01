@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'self' https://services1.arcgis.com https://services9.arcgis.com https://hazards.fema.gov https://geocode.arcgis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org https://server.arcgisonline.com; style-src 'self' 'unsafe-inline'; worker-src blob:; connect-src 'self' https://api.github.com https://services1.arcgis.com https://services9.arcgis.com https://hazards.fema.gov https://geocode.arcgis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Florida Land Showcase</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 4l7-2 5 4-2 8-8-1z' fill='%23ffd84d' stroke='%2314312b' stroke-width='1.5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -16,11 +17,13 @@
   <div class="toggle" role="group" aria-label="Which properties to show">
     <button id="btn-on" data-status="on" aria-pressed="true">On Market <span></span></button>
     <button id="btn-off" data-status="off" aria-pressed="false">Off Market <span></span></button>
+    <button id="btn-fav" data-status="fav" aria-pressed="false"><i aria-hidden="true">★</i> Favorites <span></span></button>
   </div>
   <div class="tools" id="tools">
     <button id="load">Load spreadsheet</button>
-    <button id="publish">Create client file</button>
     <button id="clear" hidden>Remove my list</button>
+    <button id="admin">Control panel</button>
+    <button id="home">Back to map</button>
     <input type="file" id="file" accept=".xlsx,.csv,.tsv" hidden>
   </div>
 </header>
@@ -39,10 +42,15 @@
     <p id="progress" role="status"></p>
     <ul id="list"></ul>
   </section>
-  <div id="map" aria-label="Map"></div>
+  <div id="stage">
+    <div id="map" aria-label="Map"></div>
+    <output id="place" hidden></output>
+    <button id="prev" class="arrow" aria-label="Previous property" hidden>‹</button>
+    <button id="next" class="arrow" aria-label="Next property" hidden>›</button>
+  </div>
   <aside id="detail" aria-label="Property" hidden></aside>
 </main>
-<div id="drop" hidden><p>Drop your spreadsheet to load it</p></div>
+<section id="panel" aria-label="Control panel" hidden></section>
 <dialog id="dialog"></dialog>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/papaparse.min.js"></script>

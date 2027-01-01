@@ -101,7 +101,7 @@ function toParcel(features, match, note = '') {
   const [lng, lat] = centerOf(rings);
   const sum = (k) => features.reduce((t, f) => t + (Number(f.attributes[k]) || 0), 0);
   return {
-    match, note, rings, lat, lng,
+    match, note, found: Date.now(), rings, lat, lng,
     ids: [...new Set(features.map((f) => tidy(f.attributes.PARCEL_ID)))],
     county: countyName(a.CO_NO), code: tidy(a.DOR_UC), use: useName(a.DOR_UC), rollYear: a.ASMNT_YR,
     acres: ringsAcres(rings), justValue: sum('JV'), landValue: sum('LND_VAL'), buildingArea: sum('TOT_LVG_AR'),

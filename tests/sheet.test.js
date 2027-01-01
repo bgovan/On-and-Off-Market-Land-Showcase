@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toTables, toDeals, parseStatus, parseNumber, splitParcelIds, guessMapping, forClient } from '../js/sheet.js';
+import { toTables, toDeals, parseStatus, parseNumber, splitParcelIds, guessMapping, forClient, carryOver } from '../js/sheet.js';
 import { categoryFromText, categoryFromCode } from '../js/landuse.js';
 import { communities, countyNumber, countyName, ringsAcres, insideRings } from '../js/gis.js';
 import { total } from '../js/score.js';
+import { parseLink } from '../js/store.js';
 import { encrypt, decrypt, makePassword } from '../js/crypto.js';
 
 test('status words', () => {
@@ -69,4 +70,22 @@ test('password file round trip', async () => {
   assert.ok(!JSON.stringify(f).includes('market'));
   assert.deepEqual(await decrypt(f, pw), [{ a: 'Off market' }]);
   await assert.rejects(decrypt(f, 'wrong-password'));
+});
+test('ids survive reordering, renaming and price changes', () => {
+  const make = (rows) => toDeals(toTables([{ sheet: 'S', data: [['Name', 'Status', 'Price', 'County', 'Parcel ID'], ...rows] }]));
+  const a = make([['A', 'on', 1, 'Polk', '12-34'], ['B', 'off', 2, 'Polk', '56']]);
+  const b = make([['New', 'on', 9, 'Polk', '99'], ['B2', 'on', 5, 'Polk County', '56'], ['A', 'on', 1, 'Polk', '1234']]);
+  assert.equal(a[0].id, b[2].id); assert.equal(a[1].id, b[1].id); assert.notEqual(b[0].id, b[1].id);
+  const dup = make([['A', 'on', 1, 'Polk', '1'], ['A', 'on', 1, 'Polk', '1']]);
+  assert.notEqual(dup[0].id, dup[1].id);
+});
+test('an update keeps the parcel, and the score only when its inputs did not change', () => {
+  const old = [{ id: 'x', price: 1, parcel: { found: Date.now() }, factors: 1 }, { id: 'y', price: 1, parcel: { found: Date.now() }, factors: 1 }, { id: 'z', parcel: { found: 1 } }];
+  const now = [{ id: 'x', price: 1 }, { id: 'y', price: 2 }, { id: 'z' }];
+  carryOver(old, now);
+  assert.ok(now[0].factors && now[1].parcel && !now[1].factors && !now[2].parcel);
+});
+test('client links', () => {
+  assert.deepEqual(parseLink('#v=abcdefghj2.abcdefghjkmnpqrstuvwxyz2'), { id: 'abcdefghj2', key: 'abcdefghjkmnpqrstuvwxyz2' });
+  assert.equal(parseLink('#v=abcdefghj2.short'), null);
 });

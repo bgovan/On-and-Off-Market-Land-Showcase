@@ -105,12 +105,42 @@ export function toTables(sheets) {
 
 const parseTabStatus = (name) => (/\boff\b|off.?market/i.test(name) ? 'off' : /\bon\b|on.?market/i.test(name) ? 'on' : null);
 
+// The same property gets the same id in every upload, so links, favorites and saved
+// lookups survive an updated spreadsheet. Parcel first, then place, then name.
+function keyOf(d) {
+  const t = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (d.parcelIds.length) return `p${t(d.county)}|${d.parcelIds.map(t).sort().join('|')}`;
+  if (d.lat !== undefined) return `c${d.lat.toFixed(5)},${d.lng.toFixed(5)}`;
+  return d.address ? `a${t(d.address)}|${t(d.city)}|${d.zip}` : `n${t(d.name)}`;
+}
+function hash(s) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const ch of s) { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
+// Keep map lookups from the last version for rows that did not move, for half a year.
+export function carryOver(before, after) {
+  const old = new Map(before.map((d) => [d.id, d])), cutoff = Date.now() - 180 * 864e5;
+  for (const d of after) {
+    const o = old.get(d.id);
+    if (!o?.parcel || !(o.parcel.found > cutoff)) continue;
+    Object.assign(d, { parcel: o.parcel, mapFlu: o.mapFlu });
+    if (['price', 'acres', 'flu', 'use'].every((k) => o[k] === d[k])) Object.assign(d, { factors: o.factors, scoredFor: o.scoredFor, nearby: o.nearby, nearbyKey: o.nearbyKey });
+  }
+}
+
+const PRIVATE = /owner|seller|contact|phone|cell|e-?mail|commission|\bfee\b|internal|private|confidential|notes?$|comment|remark|source|broker/i;
+export const isPrivateColumn = (name) => PRIVATE.test(name);
+
 // Rows whose status we cannot read go to Off Market and are flagged, so nothing
 // private is ever shown as publicly listed by accident.
 export function toDeals(tables) {
-  const deals = [];
+  const deals = [], used = {};
   for (const t of tables) {
-    t.rows.forEach((row, r) => {
+    t.rows.forEach((row) => {
       const get = (k) => (t.mapping[k] === undefined ? null : row[t.mapping[k]]);
       const text = (k) => cellText(get(k));
       const status = parseStatus(get('status')) || t.tabStatus;
@@ -118,7 +148,6 @@ export function toDeals(tables) {
       t.headers.forEach((h, i) => { if (!blank(row[i])) raw[h] = cellText(row[i]); });
       const parcelIds = splitParcelIds(get('parcelId'));
       deals.push({
-        id: `${t.sheet}:${r}`,
         status: status || 'off',
         statusUnknown: !status,
         name: text('name') || text('address') || (parcelIds[0] && `Parcel ${parcelIds[0]}`) || `Property ${deals.length + 1}`,
@@ -133,6 +162,11 @@ export function toDeals(tables) {
         cols: Object.fromEntries(Object.entries(t.mapping).map(([k, i]) => [k, t.headers[i]])),
       });
     });
+  }
+  for (const d of deals) {
+    const id = hash(keyOf(d));
+    used[id] = (used[id] || 0) + 1;
+    d.id = used[id] > 1 ? `${id}-${used[id]}` : id;
   }
   return deals;
 }
@@ -152,19 +186,20 @@ export function readCsv(text, name) {
   return toTables([{ sheet: name, data: window.Papa.parse(text, { skipEmptyLines: 'greedy' }).data }]);
 }
 
-// The copy that goes in the client file. A hidden column is dropped everywhere it was
+// The copy that goes in a client link. A hidden column is dropped everywhere it was
 // used, including the price factor, whose text would otherwise give the price away.
-export function forClient(d, keep) {
+export function forClient(d, keep, n = 1) {
   const seen = (k) => !d.cols[k] || keep.has(d.cols[k]);
   const out = { id: d.id, status: d.status, parcelIds: seen('parcelId') ? d.parcelIds : [], parcel: d.parcel, mapFlu: d.mapFlu, scoredFor: d.scoredFor, category: d.category, cols: seen('price') ? { price: d.cols.price } : {} };
   for (const k of ['county', 'address', 'city', 'zip', 'flu', 'zoning', 'use', 'notes', 'link']) out[k] = seen(k) ? d[k] : '';
   for (const k of ['acres', 'price']) out[k] = seen(k) ? d[k] : null;
   if ((d.cols.lat && seen('lat') && seen('lng')) || (d.cols.coords && seen('coords'))) Object.assign(out, { lat: d.lat, lng: d.lng });
-  out.name = d.cols.name && seen('name') && d.raw[d.cols.name] ? d.name : out.address || (out.parcelIds[0] ? `Parcel ${out.parcelIds[0]}` : `${d.status === 'on' ? 'On' : 'Off'} market property ${d.id.split(':').pop() * 1 + 1}`);
+  out.name = d.cols.name && seen('name') && d.raw[d.cols.name] ? d.name : out.address || (out.parcelIds[0] ? `Parcel ${out.parcelIds[0]}` : `${d.status === 'on' ? 'On' : 'Off'} market property ${n}`);
   if (d.factors) {
     out.factors = { ...d.factors };
     if (!seen('price') || !seen('acres')) out.factors.price = { score: null, text: 'Not shared' };
   }
+  if (d.nearby) Object.assign(out, { nearbyKey: d.nearbyKey, nearby: { ...d.nearby, places: d.nearby.places.slice(0, 100) } });
   out.raw = Object.fromEntries(Object.entries(d.raw).filter(([k]) => keep.has(k)));
   return out;
 }
