@@ -43,9 +43,13 @@ Names are matched loosely, so "Asking Price" and "List Price" both work.
 | Address, City, ZIP | Used last. |
 | Price, Acres, Future Land Use, Zoning, Description, Link | Optional. Every other column appears under Details. |
 
+The template is `data/site-list-template.xlsx`, also linked in the control panel. Its other columns are explained on its **How to use** tab. Market sets the location groups on the side of the site, Highlights is the line on each list row, and Show To Client set to No keeps a row in your panel only. Site ID keeps favorites and scores attached to a row, so never reuse or change one.
+
 ## Score
 
-Seven factors from 0 to 100, averaged by the weights on the sliders. A factor without data is left out. Starting weights and the 0 and 100 points are in `js/config.js`.
+Scores can come measured ahead of time in a workbook tab called **Measured**, which then sets the factors and weights. Keep that tab when you edit the file. An update without it keeps the earlier scores.
+
+Rows without one are scored in the browser: seven factors from 0 to 100, averaged by the weights on the sliders. A factor without data is left out. Starting weights and the 0 and 100 points are in `js/config.js`.
 
 ## Where the data comes from
 

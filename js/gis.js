@@ -1,6 +1,7 @@
 // All map-service lookups. Nothing here touches the page.
 import { CONFIG } from './config.js';
 import { useName } from './landuse.js';
+import { hasHouseNumber } from './sheet.js';
 
 const S = CONFIG.services;
 const COUNTIES = ('Alachua,Baker,Bay,Bradford,Brevard,Broward,Calhoun,Charlotte,Citrus,Clay,Collier,Columbia,Miami-Dade,DeSoto,Dixie,Duval,Escambia,Flagler,Franklin,Gadsden,Gilchrist,Glades,Gulf,Hamilton,Hardee,Hendry,Hernando,Highlands,Hillsborough,Holmes,Indian River,Jackson,Jefferson,Lafayette,Lake,Lee,Leon,Levy,Liberty,Madison,Manatee,Marion,Martin,Monroe,Nassau,Okaloosa,Okeechobee,Orange,Osceola,Palm Beach,Pasco,Pinellas,Polk,Putnam,St. Johns,St. Lucie,Santa Rosa,Sarasota,Seminole,Sumter,Suwannee,Taylor,Union,Volusia,Wakulla,Walton,Washington').split(',');
@@ -143,7 +144,7 @@ export async function findParcel(d) {
     const f = await byPoint(d.lng, d.lat);
     if (f.length) return toParcel(f, 'Coordinates');
   }
-  if (/\d/.test(d.address)) {
+  if (hasHouseNumber(d.address)) {
     const g = await getJson(S.geocoder, { SingleLine: [d.address, d.city, d.county && `${d.county} County`, 'FL', d.zip].filter(Boolean).join(', '), countryCode: 'USA', maxLocations: 1, outFields: 'Addr_type' });
     const c = g.candidates?.[0];
     if (c && c.score >= 90 && /Address|POI/.test(c.attributes.Addr_type)) {

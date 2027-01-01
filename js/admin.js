@@ -12,7 +12,7 @@ const owner = new URL(CONFIG.repo).pathname.split('/')[1];
 const TOKEN_URL = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: 'Land showcase site', description: 'Lets the control panel save client lists', target_name: owner, expires_in: 366, contents: 'write' })}`;
 let store = null, goingLive = {}, busy = false;
 
-const panel = (...kids) => { $('panel').replaceChildren(el('div', { className: 'panel' }, kids)); $('panel').scrollTop = 0; };
+const panel = (...kids) => { $('panel').replaceChildren(el('div', { className: 'panel' }, kids.flat())); $('panel').scrollTop = 0; };
 const count = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`;
 const leaveGuard = (e) => { if (busy) e.preventDefault(); };
 addEventListener('beforeunload', leaveGuard);
@@ -25,6 +25,15 @@ export async function openPanel() {
   panel(el('p', { role: 'status' }, 'Opening your lists.'));
   store = new Store(login.token, login.password);
   try { await store.open(); home(); } catch (e) { signIn(e.message, login.token); }
+}
+
+// Everything in one list, for the signed-in owner only.
+export async function openFull(id) {
+  const login = load(LOGIN) || JSON.parse(sessionStorage.getItem(LOGIN) || 'null');
+  if (!login) throw new Error('Sign in first.');
+  store = new Store(login.token, login.password);
+  await store.open();
+  return { list: store.lists.find((l) => l.id === id), deals: (await store.source(id)).deals };
 }
 
 /* ---------- sign in ---------- */
@@ -84,6 +93,7 @@ function home(note = '') {
   const signOut = () => { localStorage.removeItem(LOGIN); sessionStorage.removeItem(LOGIN); store = null; signIn(); };
   panel(
     el('div', { className: 'phead' }, el('h2', {}, 'Your lists'), el('button', { className: 'primary', onclick: () => pickFile((f) => importFile(f, { action: 'Next', done: (deals, pick) => edit({ deals, pick }) })) }, 'New list from spreadsheet')),
+    el('p', {}, el('a', { href: 'data/site-list-template.xlsx', download: '' }, 'Download the spreadsheet template')),
     note && el('p', { className: 'alert', role: 'status' }, note),
     store.lists.length ? el('ul', { className: 'lists' }, store.lists.map(card)) : el('p', { className: 'empty' }, 'No lists yet. Upload a spreadsheet, choose the properties for a client, and you get a private link to send.'),
     el('p', {}, el('button', { onclick: signOut }, 'Sign out')));
@@ -99,6 +109,7 @@ function card(l) {
     el('div', { className: 'buttons' },
       el('button', { className: 'primary', onclick: copy }, 'Copy client link'),
       el('a', { className: 'button', href: link, target: '_blank', rel: 'noopener' }, 'View as client'),
+      el('a', { className: 'button', href: `#full=${l.id}` }, 'View everything'),
       el('button', { onclick: () => pickFile(async (f) => {
         msg.textContent = 'Opening the current list.';
         try { const src = await store.source(l.id); msg.textContent = ''; importFile(f, { before: src.pick, action: 'Next', done: (deals, pick) => edit({ list: l, src, deals, pick }) }); } catch (x) { msg.textContent = x.message; }
@@ -124,7 +135,7 @@ function edit({ list, src, deals, pick }) {
   if (isUpdate) carryOver(src.deals, deals);
   const isNew = (d) => isUpdate && !known.has(d.id);
   // On a hand-picked list, new rows wait for a yes instead of going straight to the client.
-  const chosen = new Map(deals.map((d) => [d.id, !excluded.has(d.id) && !(isNew(d) && excluded.size)]));
+  const chosen = new Map(deals.map((d) => [d.id, d.show && (isUpdate || !src) ? d.show === 'yes' : !excluded.has(d.id) && !(isNew(d) && excluded.size)]));
   const fresh = deals.filter(isNew).length, now = new Set(deals.map((d) => d.id)), gone = isUpdate ? src.deals.filter((d) => !now.has(d.id) && !excluded.has(d.id)) : [];
   const cols = [...new Set(deals.flatMap((d) => Object.keys(d.raw)))];
   const colBoxes = cols.map((c) => [c, el('input', { type: 'checkbox', checked: src?.cols.includes(c) ? !src.hidden.includes(c) : !isPrivateColumn(c) })]);
@@ -135,11 +146,12 @@ function edit({ list, src, deals, pick }) {
   const rows = [...deals].sort((a, b) => isNew(b) - isNew(a)).map((d) => {
     const box = el('input', { type: 'checkbox', checked: chosen.get(d.id), onchange: () => { chosen.set(d.id, box.checked); recount(); } });
     boxes.push([d, box]);
-    return el('label', {}, box, el('span', {}, el('b', {}, d.name), isNew(d) && el('em', {}, 'New'),
+    return el('label', {}, box, el('span', {}, el('b', {}, d.name), isNew(d) && el('em', {}, 'New'), d.rating && el('em', { className: `rate ${d.rating.toLowerCase().replace(/[^a-z]/g, '')}` }, d.rating),
       el('small', {}, [d.status === 'on' ? 'On market' : 'Off market', d.price && money(d.price), d.acres && acresText(d.acres), d.city || d.county].filter(Boolean).join(', '))));
   });
   const all = (v, f = () => true) => () => { for (const [d, b] of boxes) { b.checked = v && f(d); chosen.set(d.id, b.checked); } recount(); };
   recount();
+  const unscored = deals.filter((d) => !d.factors).length;
 
   const publish = async (e) => {
     const use = deals.filter((d) => chosen.get(d.id)), label = name.value.trim(), btn = e.target;
@@ -168,12 +180,12 @@ function edit({ list, src, deals, pick }) {
   };
 
   panel(el('h2', {}, list ? `Update ${list.name}` : 'New list'),
-    isUpdate && el('p', { className: 'alert' }, `${count(fresh, 'new property', 'new properties')}, ${int(gone.length)} no longer in the file${gone.length ? ` (${gone.slice(0, 5).map((d) => d.name).join(', ')}${gone.length > 5 ? ' and more' : ''})` : ''}.${fresh && excluded.size ? ' New ones are not chosen yet.' : ''} The client link stays the same.`),
+    isUpdate && el('p', { className: 'alert' }, `${count(fresh, 'new property', 'new properties')}, ${int(gone.length)} no longer in the file${gone.length ? ` (${gone.slice(0, 5).map((d) => d.name).join(', ')}${gone.length > 5 ? ' and more' : ''})` : ''}.${fresh && excluded.size && !deals.some((d) => d.show) ? ' New ones are not chosen yet.' : ''} The client link stays the same.`),
     el('label', {}, 'List name, shown to your client', name),
     el('h3', {}, 'Properties in this list'), el('p', { className: 'picks' }, tally, ' ', el('button', { onclick: all(true) }, 'All'), ' ', el('button', { onclick: all(false) }, 'None'), ' ', el('button', { onclick: all(true, (d) => d.status === 'on') }, 'On market only'), ' ', el('button', { onclick: all(true, (d) => d.status === 'off') }, 'Off market only')),
     el('div', { className: 'pick' }, rows),
     el('h3', {}, 'Columns your client can see'), el('div', { className: 'checks' }, colBoxes.map(([c, b]) => el('label', {}, b, c))),
-    el('h3', {}, 'Speed'), el('label', { className: 'check' }, scores, 'Work out scores and nearby development now, about a minute per property. Otherwise your client waits for them when opening a property.'),
+    unscored ? [el('h3', {}, 'Scores'), el('label', { className: 'check' }, scores, `${count(unscored, 'property has', 'properties have')} no score yet. Work them out now, about a minute each. Otherwise your client waits for them when opening one.`)] : el('p', { className: 'note' }, 'Every property already has its score.'),
     err, el('div', { className: 'actions' }, el('button', { onclick: () => { if (!busy) home(); } }, 'Cancel'), el('button', { className: 'primary', onclick: publish }, list ? 'Publish update' : 'Publish and get link')));
 }
 

@@ -1,3 +1,4 @@
 node_modules/
 *.xlsx
 *.xls
+!data/site-list-template.xlsx

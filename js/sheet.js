@@ -1,6 +1,6 @@
 // Turns whatever spreadsheet arrives into a clean list of properties.
 export const FIELDS = [
-  ['status', 'On / Off Market', ['status', 'market status', 'listing status', 'on off market', 'on/off market', 'on or off market', 'market', 'listing type', 'availability']],
+  ['status', 'On / Off Market', ['status', 'market status', 'on off market', 'on/off market', 'on or off market', 'listing type', 'availability']],
   ['name', 'Property name', ['name', 'property name', 'property', 'site name', 'site', 'deal', 'deal name', 'project', 'project name', 'title']],
   ['parcelId', 'Parcel ID', ['parcel id', 'parcel', 'parcel number', 'parcel no', 'parcel ids', 'parcels', 'parcel id s', 'apn', 'pin', 'folio', 'folio number', 'pid', 'strap', 'tax id', 'property id', 'parcelid']],
   ['county', 'County', ['county', 'county name']],
@@ -16,7 +16,15 @@ export const FIELDS = [
   ['zoning', 'Zoning', ['zoning', 'zone', 'zoning code', 'current zoning']],
   ['use', 'Land use', ['land use', 'landuse', 'use', 'property type', 'type', 'current use', 'proposed use']],
   ['notes', 'Description', ['description', 'notes', 'comments', 'remarks', 'summary', 'details']],
-  ['link', 'Link', ['link', 'url', 'website', 'listing link', 'listing url']],
+  ['link', 'Listing link', ['listing link', 'listing url', 'link', 'url', 'website']],
+  ['siteId', 'Site ID', ['site id', 'site no', 'site number', 'ref', 'reference']],
+  ['market', 'Market (location group)', ['market', 'market area', 'submarket', 'region', 'area', 'location group']],
+  ['highlights', 'Highlights', ['highlights', 'highlight', 'key facts', 'headline']],
+  ['fit', 'Industrial fit', ['industrial fit', 'fit']],
+  ['priceNote', 'Price note', ['price note', 'pricing note', 'price notes']],
+  ['listingStatus', 'Listing status', ['listing status', 'sale status', 'deal status']],
+  ['rating', 'My rating (private)', ['my rating', 'rating', 'color', 'colour']],
+  ['show', 'Show to client', ['show to client', 'show client', 'client visible', 'include']],
 ];
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9/]+/g, ' ').trim();
@@ -109,6 +117,7 @@ const parseTabStatus = (name) => (/\boff\b|off.?market/i.test(name) ? 'off' : /\
 // lookups survive an updated spreadsheet. Parcel first, then place, then name.
 function keyOf(d) {
   const t = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (d.siteId) return `s${t(d.siteId)}`;
   if (d.parcelIds.length) return `p${t(d.county)}|${d.parcelIds.map(t).sort().join('|')}`;
   if (d.lat !== undefined) return `c${d.lat.toFixed(5)},${d.lng.toFixed(5)}`;
   return d.address ? `a${t(d.address)}|${t(d.city)}|${d.zip}` : `n${t(d.name)}`;
@@ -121,19 +130,23 @@ function hash(s) {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
+const MEASURED = ['parcel', 'factors', 'nearby', 'nearbyKey', 'category', 'radius', 'measured'];
+
 // Keep map lookups from the last version for rows that did not move, for half a year.
 export function carryOver(before, after) {
   const old = new Map(before.map((d) => [d.id, d])), cutoff = Date.now() - 180 * 864e5;
   for (const d of after) {
     const o = old.get(d.id);
-    if (!o?.parcel || !(o.parcel.found > cutoff)) continue;
+    if (!o || d.measured) continue;
+    if (o.measured) { for (const k of MEASURED) d[k] = o[k]; continue; }     // measured outside the site, so never recomputed here
+    if (!o.parcel || !(o.parcel.found > cutoff)) continue;
     Object.assign(d, { parcel: o.parcel, mapFlu: o.mapFlu });
     if (['price', 'acres', 'flu', 'use'].every((k) => o[k] === d[k])) Object.assign(d, { factors: o.factors, scoredFor: o.scoredFor, nearby: o.nearby, nearbyKey: o.nearbyKey });
   }
 }
 
-const PRIVATE = /owner|seller|contact|phone|cell|e-?mail|commission|\bfee\b|internal|private|confidential|notes?$|comment|remark|source|broker/i;
-export const isPrivateColumn = (name) => PRIVATE.test(name);
+const PRIVATE = /owner|seller|contact|phone|cell|e-?mail|commission|\bfee\b|internal|private|rating|stage|landtech|show to|site id|advisor|confidential|notes?$|comment|remark|source|broker/i;
+export const isPrivateColumn = (name) => PRIVATE.test(name) && !/^price notes?$/i.test(name.trim());
 
 // Rows whose status we cannot read go to Off Market and are flagged, so nothing
 // private is ever shown as publicly listed by accident.
@@ -143,7 +156,8 @@ export function toDeals(tables) {
     t.rows.forEach((row) => {
       const get = (k) => (t.mapping[k] === undefined ? null : row[t.mapping[k]]);
       const text = (k) => cellText(get(k));
-      const status = parseStatus(get('status')) || t.tabStatus;
+      if (/^example/i.test(text('siteId'))) return;            // sample rows in the template
+      const status = parseStatus(t.mapping.status === undefined ? get('listingStatus') : get('status')) || t.tabStatus;
       const raw = {};
       t.headers.forEach((h, i) => { if (!blank(row[i])) raw[h] = cellText(row[i]); });
       const parcelIds = splitParcelIds(get('parcelId'));
@@ -156,6 +170,8 @@ export function toDeals(tables) {
         address: text('address'), city: text('city'), zip: text('zip').slice(0, 5),
         ...readCoords(get),
         acres: parseNumber(get('acres')), price: parseNumber(get('price')),
+        siteId: text('siteId'), market: text('market'), highlights: text('highlights'), fit: text('fit'), priceNote: text('priceNote'),
+        listingStatus: text('listingStatus'), rating: text('rating'), show: /^(n|no|false|hide|hidden)$/i.test(text('show')) ? 'no' : text('show') ? 'yes' : '',
         flu: text('flu'), zoning: text('zoning'), use: text('use'), notes: text('notes'),
         link: /^https?:\/\//i.test(text('link')) ? text('link') : '',
         raw,
@@ -171,14 +187,44 @@ export function toDeals(tables) {
   return deals;
 }
 
-export const canLocate = (d) => d.parcelIds.length > 0 || d.lat !== undefined || /\d/.test(d.address);
+// "US Highway 41" is a road, not a place: an address needs a house number to find a parcel.
+export const hasHouseNumber = (address) => /^[1-9]\d*[a-z]?\s+\S/i.test(address.trim());
+export const canLocate = (d) => d.parcelIds.length > 0 || d.lat !== undefined || hasHouseNumber(d.address);
+
+// Reads the optional "Measured" tab: Site ID, then JSON split over as many cells as it needs.
+export function readMeasured(data) {
+  const out = {};
+  for (const [id, ...cells] of data.slice(1)) {
+    if (blank(id)) continue;
+    try { out[String(id).trim()] = JSON.parse(cells.filter((c) => c !== null && c !== undefined).join('')); } catch { /* an edited row is measured live instead */ }
+  }
+  return out;
+}
+
+export function applyMeasured(deals, measured) {
+  for (const d of deals) {
+    const m = measured[d.siteId];
+    if (!m) continue;
+    d.measured = true;
+    if (m.parcel?.rings?.length) d.parcel = m.parcel;
+    if (m.factors) d.factors = m.factors;
+    if (m.nearby) { const { category, radius, ...n } = m.nearby; Object.assign(d, { category, radius, nearby: n, nearbyKey: `${category}:${radius}` }); }
+  }
+  return deals;
+}
+
+// A workbook made from the template keeps its rows on "Sites"; its other tabs are help and lists.
+export function splitWorkbook(sheets) {
+  const named = (re) => sheets.find((s) => re.test(s.sheet.trim())), sites = named(/^sites$/i), m = named(/^measured$/i);
+  return { tables: toTables(sites ? [sites] : sheets.filter((s) => s !== m)), measured: m ? readMeasured(m.data) : {} };
+}
 
 export async function readFile(file) {
   if (/\.xlsx$/i.test(file.name)) {
     const buffer = await file.arrayBuffer();
-    return toTables(await window.readXlsxFile(buffer));
+    return splitWorkbook(await window.readXlsxFile(buffer));
   }
-  if (/\.(csv|tsv|txt)$/i.test(file.name)) return readCsv(await file.text(), file.name.replace(/\.\w+$/, ''));
+  if (/\.(csv|tsv|txt)$/i.test(file.name)) return { tables: readCsv(await file.text(), file.name.replace(/\.\w+$/, '')), measured: {} };
   throw new Error('Use an .xlsx or .csv file. For an older .xls file, open it and save it as .xlsx first.');
 }
 
@@ -190,15 +236,16 @@ export function readCsv(text, name) {
 // used, including the price factor, whose text would otherwise give the price away.
 export function forClient(d, keep, n = 1) {
   const seen = (k) => !d.cols[k] || keep.has(d.cols[k]);
-  const out = { id: d.id, status: d.status, parcelIds: seen('parcelId') ? d.parcelIds : [], parcel: d.parcel, mapFlu: d.mapFlu, scoredFor: d.scoredFor, category: d.category, cols: seen('price') ? { price: d.cols.price } : {} };
-  for (const k of ['county', 'address', 'city', 'zip', 'flu', 'zoning', 'use', 'notes', 'link']) out[k] = seen(k) ? d[k] : '';
+  const out = { id: d.id, status: d.status, parcelIds: seen('parcelId') ? d.parcelIds : [], parcel: d.parcel, mapFlu: d.mapFlu, scoredFor: d.scoredFor, category: d.category, cols: Object.fromEntries(Object.entries(d.cols).filter(([k]) => seen(k))) };
+  for (const k of ['county', 'address', 'city', 'zip', 'flu', 'zoning', 'use', 'notes', 'link', 'market', 'highlights', 'fit', 'priceNote', 'listingStatus']) out[k] = seen(k) ? d[k] : '';
   for (const k of ['acres', 'price']) out[k] = seen(k) ? d[k] : null;
   if ((d.cols.lat && seen('lat') && seen('lng')) || (d.cols.coords && seen('coords'))) Object.assign(out, { lat: d.lat, lng: d.lng });
   out.name = d.cols.name && seen('name') && d.raw[d.cols.name] ? d.name : out.address || (out.parcelIds[0] ? `Parcel ${out.parcelIds[0]}` : `${d.status === 'on' ? 'On' : 'Off'} market property ${n}`);
   if (d.factors) {
     out.factors = { ...d.factors };
-    if (!seen('price') || !seen('acres')) out.factors.price = { score: null, text: 'Not shared' };
+    if (!seen('price') || !seen('acres')) for (const [k, f] of Object.entries(out.factors)) if (k === 'price' || f.text?.includes('$')) out.factors[k] = { ...f, score: null, text: 'Not shared' };
   }
+  if (d.measured) Object.assign(out, { measured: true, radius: d.radius });
   if (d.nearby) Object.assign(out, { nearbyKey: d.nearbyKey, nearby: { ...d.nearby, places: d.nearby.places.slice(0, 100) } });
   out.raw = Object.fromEntries(Object.entries(d.raw).filter(([k]) => keep.has(k)));
   return out;

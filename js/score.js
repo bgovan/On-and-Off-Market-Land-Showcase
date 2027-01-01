@@ -62,24 +62,28 @@ const RUN = {
   },
 };
 
+const about = (k) => ({ ...FACTORS[k], weight: CONFIG.weights[k] });
+
 // Quick factors show up while the slower area searches are still running.
 export async function runFactors(deal, parcel, category, onUpdate) {
-  const results = Object.fromEntries(Object.keys(FACTORS).map((k) => [k, { ...none('Checking'), pending: true }]));
+  const results = Object.fromEntries(Object.keys(FACTORS).map((k) => [k, { ...about(k), ...none('Checking'), pending: true }]));
   onUpdate(results);
   await Promise.all(Object.keys(FACTORS).map(async (k) => {
-    try { results[k] = await RUN[k](deal, parcel, category); }
-    catch { results[k] = { ...none('The data service did not answer. Try again later.'), failed: true }; }
+    try { results[k] = { ...about(k), ...(await RUN[k](deal, parcel, category)) }; }
+    catch { results[k] = { ...about(k), ...none('The data service did not answer. Try again later.'), failed: true }; }
     onUpdate(results);
   }));
   return results;
 }
 
-export function total(results, weights) {
+// `own` holds only the weights this person has moved; the rest come with each factor.
+export const weightOf = (k, f, own) => own[k] ?? f.weight ?? CONFIG.weights[k] ?? 0;
+export function total(results, own = {}) {
   let sum = 0, weight = 0, used = 0;
-  for (const k of Object.keys(FACTORS)) {
-    const s = results?.[k]?.score, w = weights[k] ?? 0;
-    if (s === null || s === undefined || !w) continue;
-    sum += s * w; weight += w; used++;
+  for (const [k, f] of Object.entries(results || {})) {
+    const w = weightOf(k, f, own);
+    if (f.score === null || f.score === undefined || !w) continue;
+    sum += f.score * w; weight += w; used++;
   }
   // One factor alone is not a score.
   return used >= 2 ? { score: Math.round(sum / weight), used } : { score: null, used };
